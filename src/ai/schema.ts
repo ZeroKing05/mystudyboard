@@ -1,0 +1,225 @@
+import { GeminiError } from "./gemini";
+import type {
+  BoardAction,
+  Correction,
+  CorrectionMark,
+  HighlightColor,
+  LessonPlan,
+  MarkAction,
+  MarkKind,
+  SectionScript,
+  Step,
+  WriteAction,
+  WriteKind,
+} from "../lesson/types";
+
+/* ---------- Gemini response schemas (OpenAPI subset, no oneOf) ---------- */
+
+const str = { type: "string" } as const;
+
+const BOARD_ACTION = {
+  type: "object",
+  properties: {
+    kind: {
+      type: "string",
+      enum: ["title", "text", "label", "bullet", "formula", "result", "underline", "circle", "box", "highlight", "arrow", "brace"],
+    },
+    id: str,
+    text: str,
+    place: { type: "string", enum: ["below", "right"] },
+    indent: { type: "integer" },
+    target: str,
+    from: str,
+    to: str,
+    targets: { type: "array", items: str },
+    color: { type: "string", enum: ["yellow", "pink", "lilac", "green"] },
+  },
+  required: ["kind"],
+};
+
+export const STEP_SCHEMA = {
+  type: "object",
+  properties: { say: str, board: { type: "array", items: BOARD_ACTION } },
+  required: ["say", "board"],
+};
+
+export const PLAN_SCHEMA = {
+  type: "object",
+  properties: {
+    title: str,
+    sections: {
+      type: "array",
+      items: { type: "object", properties: { title: str, notes: str }, required: ["title", "notes"] },
+    },
+  },
+  required: ["title", "sections"],
+};
+
+export const SECTION_SCHEMA = {
+  type: "object",
+  properties: {
+    steps: { type: "array", items: STEP_SCHEMA },
+    checkQuestion: { type: "object", properties: { question: str, expected: str }, required: ["question", "expected"] },
+  },
+  required: ["steps", "checkQuestion"],
+};
+
+export const GRADE_SCHEMA = {
+  type: "object",
+  properties: { correct: { type: "boolean" }, step: STEP_SCHEMA },
+  required: ["correct", "step"],
+};
+
+export const CORRECTION_SCHEMA = {
+  type: "object",
+  properties: {
+    say: str,
+    marks: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: ["circle", "strike", "write"] },
+          box: { type: "array", items: { type: "number" } },
+          text: str,
+        },
+        required: ["kind", "box"],
+      },
+    },
+  },
+  required: ["say", "marks"],
+};
+
+export const WOLFIE_Q_SCHEMA = {
+  type: "object",
+  properties: { questions: { type: "array", items: str } },
+  required: ["questions"],
+};
+
+export const WOLFIE_FB_SCHEMA = {
+  type: "object",
+  properties: { praise: str, missing: { type: "array", items: str }, step: STEP_SCHEMA },
+  required: ["praise", "missing", "step"],
+};
+
+/* ---------- validators ---------- */
+
+const WRITE_KINDS: WriteKind[] = ["title", "text", "label", "bullet", "formula", "result"];
+const MARK_KINDS: MarkKind[] = ["underline", "circle", "box", "highlight", "arrow", "brace"];
+const COLORS: HighlightColor[] = ["yellow", "pink", "lilac", "green"];
+const MAX_SECTIONS = 20;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/**
+ * Normalizes one step. `knownIds` holds the full ids already on the board; ids created here
+ * are added to it, so callers can thread one set through consecutive steps.
+ */
+export function normalizeStep(raw: unknown, idPrefix: string, knownIds: Set<string>): Step | null {
+  if (!isObj(raw)) return null;
+  const say = text(raw.say);
+  const rawBoard = Array.isArray(raw.board) ? raw.board : [];
+  const local = new Map<string, string>(); // AI id -> full id, for ids created in this step
+  const board: BoardAction[] = [];
+  let auto = 0;
+
+  const resolve = (ref: unknown): string | null => {
+    const r = text(ref);
+    if (!r) return null;
+    if (local.has(r)) return local.get(r)!;
+    if (knownIds.has(r)) return r;
+    if (knownIds.has(`${idPrefix}-${r}`)) return `${idPrefix}-${r}`;
+    return null;
+  };
+
+  for (const a of rawBoard) {
+    if (!isObj(a)) continue;
+    const kind = a.kind as string;
+    if ((WRITE_KINDS as string[]).includes(kind)) {
+      const t = text(a.text);
+      if (!t) continue;
+      const aiId = text(a.id);
+      let full = aiId ? `${idPrefix}-${aiId}` : `${idPrefix}-n${auto++}`;
+      while (knownIds.has(full)) full = `${full}_${auto++}`;
+      if (aiId) local.set(aiId, full);
+      knownIds.add(full);
+      const indentRaw = typeof a.indent === "number" ? Math.round(a.indent) : 0;
+      const action: WriteAction = {
+        kind: kind as WriteKind,
+        id: full,
+        text: t,
+        place: a.place === "right" ? "right" : "below",
+        indent: Math.max(0, Math.min(3, indentRaw)) as WriteAction["indent"],
+      };
+      board.push(action);
+    } else if ((MARK_KINDS as string[]).includes(kind)) {
+      const mark: MarkAction = { kind: kind as MarkKind };
+      if (kind === "arrow") {
+        const from = resolve(a.from);
+        const to = resolve(a.to);
+        if (!from || !to) continue;
+        Object.assign(mark, { from, to });
+      } else if (kind === "brace") {
+        const targets = (Array.isArray(a.targets) ? a.targets : []).map(resolve).filter((x): x is string => !!x);
+        if (!targets.length) continue;
+        mark.targets = targets;
+      } else {
+        const target = resolve(a.target);
+        if (!target) continue;
+        mark.target = target;
+        if (kind === "highlight") {
+          mark.color = COLORS.includes(a.color as HighlightColor) ? (a.color as HighlightColor) : "yellow";
+        }
+      }
+      board.push(mark);
+    }
+  }
+  if (!say && !board.length) return null;
+  return { say, board };
+}
+
+export function normalizeSection(raw: unknown, idPrefix: string, knownIds: Set<string> = new Set()): SectionScript {
+  const r = isObj(raw) ? raw : {};
+  const steps: Step[] = [];
+  for (const s of Array.isArray(r.steps) ? r.steps : []) {
+    const step = normalizeStep(s, idPrefix, knownIds);
+    if (step) steps.push(step);
+  }
+  if (!steps.length) throw new GeminiError("bad_output", undefined, "section has no valid steps");
+  const cq = isObj(r.checkQuestion) ? r.checkQuestion : {};
+  return { steps, checkQuestion: { question: text(cq.question), expected: text(cq.expected) } };
+}
+
+export function normalizePlan(raw: unknown): LessonPlan {
+  const r = isObj(raw) ? raw : {};
+  const sections = (Array.isArray(r.sections) ? r.sections : [])
+    .filter(isObj)
+    .map((s) => ({ title: text(s.title), notes: text(s.notes) }))
+    .filter((s) => s.title)
+    .slice(0, MAX_SECTIONS);
+  if (!sections.length) throw new GeminiError("bad_output", undefined, "plan has no sections");
+  return { title: text(r.title) || "Μάθημα", sections };
+}
+
+const clamp01 = (n: unknown) => (typeof n === "number" && isFinite(n) ? Math.max(0, Math.min(1, n)) : NaN);
+
+export function normalizeCorrection(raw: unknown): Correction {
+  const r = isObj(raw) ? raw : {};
+  const marks: CorrectionMark[] = [];
+  for (const m of Array.isArray(r.marks) ? r.marks : []) {
+    if (!isObj(m) || !["circle", "strike", "write"].includes(m.kind as string)) continue;
+    const b = Array.isArray(m.box) ? m.box.map(clamp01) : [];
+    if (b.length !== 4 || b.some((n) => isNaN(n))) continue;
+    const box: CorrectionMark["box"] = [Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3])];
+    const mark: CorrectionMark = { kind: m.kind as CorrectionMark["kind"], box };
+    if (m.kind === "write") {
+      const t = text(m.text);
+      if (!t) continue;
+      mark.text = t;
+    }
+    marks.push(mark);
+  }
+  return { say: text(r.say), marks };
+}
