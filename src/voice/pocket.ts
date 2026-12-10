@@ -175,6 +175,31 @@ export async function createPocketSynth(opts: PocketOptions): Promise<PocketSynt
         m.mimiState.map((s) => [s.name, f32(new Float32Array(s.shape.reduce((a, b) => a * b, 1)), s.shape)]),
       );
 
+      // Mimi decodes FRAMES_PER_CALLBACK latents per call: same audio as frame by frame, fewer state copies
+      let batch: Float32Array[] = [];
+      let decodedFrames = 0;
+      const decodeBatch = async () => {
+        if (!batch.length) return;
+        const lat = new Float32Array(batch.length * m.latentDim);
+        batch.forEach((b, k) => lat.set(b, k * m.latentDim));
+        const decoded = await run(mimi, {
+          latent: f32(lat, [1, batch.length, m.latentDim]),
+          pos: i64([decodedFrames * m.mimiStepsPerLatent], []),
+          ...mimiState,
+        });
+        mimiState = Object.fromEntries(m.mimiState.map((s) => [s.name, decoded[`new_${s.name}`]]));
+        const pcm = Float32Array.from(decoded.audio.data as Float32Array);
+        if (decodedFrames === 0) {
+          const fade = Math.min(Math.floor(m.sampleRate / 200), pcm.length);
+          for (let k = 0; k < fade; k++) pcm[k] *= k / (m.sampleRate / 200 - 1);
+        }
+        decodedFrames += batch.length;
+        batch = [];
+        audio.push(pcm);
+        pending.push(pcm);
+        emit();
+      };
+
       for (let step = 0; step < maxGen; step++) {
         const x = (await run(latentIn, { latent: f32(latent, [1, 1, m.latentDim]) })).x;
         out = await lmStep(x, past);
@@ -193,25 +218,13 @@ export async function createPocketSynth(opts: PocketOptions): Promise<PocketSynt
         if (eos > m.eosThreshold && eosFrame === null && step >= m.minFramesBeforeEos) eosFrame = step;
         if (eosFrame !== null && step >= eosFrame + chunk.framesAfterEos) break;
 
-        const feeds: Record<string, unknown> = {
-          latent: f32(next, [1, 1, m.latentDim]),
-          pos: i64([frames * m.mimiStepsPerLatent], []),
-          ...mimiState,
-        };
-        const decoded = await run(mimi, feeds);
-        mimiState = Object.fromEntries(m.mimiState.map((s) => [s.name, decoded[`new_${s.name}`]]));
-        const pcm = Float32Array.from(decoded.audio.data as Float32Array);
-        if (frames === 0) {
-          const fade = Math.min(Math.floor(m.sampleRate / 200), pcm.length);
-          for (let k = 0; k < fade; k++) pcm[k] *= k / (m.sampleRate / 200 - 1);
-        }
-        audio.push(pcm);
-        pending.push(pcm);
-        if (pending.length === FRAMES_PER_CALLBACK) emit();
+        batch.push(next);
+        if (batch.length === FRAMES_PER_CALLBACK) await decodeBatch();
         if (firstLatents.length < 3) firstLatents.push(Array.from(next));
         frames++;
         latent = next;
       }
+      await decodeBatch();
       traces.push({ ids, eosFrame, frames, firstLatents });
     }
     emit();

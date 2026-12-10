@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="el">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Δοκιμή φυσικών φωνών · MyStudyBoard</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #fbf7ef; color: #2b2340; margin: 0; padding: 24px; font-size: 20px; }
+      main { max-width: 860px; margin: 0 auto; }
+      h1 { color: #7b4fc9; margin-top: 0; }
+      button { font: inherit; padding: 12px 22px; border-radius: 14px; border: 0; background: #7b4fc9; color: #fff; margin: 6px 8px 6px 0; cursor: pointer; }
+      button:disabled { opacity: 0.45; }
+      button.soft { background: #e9e1f7; color: #2b2340; }
+      progress { width: 100%; height: 22px; }
+      .big { font-size: 44px; font-weight: 700; margin: 8px 0; }
+      .ok { color: #23864a; } .bad { color: #c0392b; }
+      section { background: #fff; border-radius: 18px; padding: 18px 22px; margin: 18px 0; box-shadow: 0 2px 8px #0001; }
+      small { color: #6b6380; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Δοκιμή φυσικών φωνών</h1>
+      <section>
+        <p id="pack">Έλεγχος…</p>
+        <button id="download" hidden></button>
+        <progress id="progress" max="1" value="0" hidden></progress>
+      </section>
+      <section>
+        <p>Μέτρησε πόσο γρήγορα μιλάνε οι φωνές σε αυτή τη συσκευή. Κάτω από <b>1,15×</b> είναι εντάξει.</p>
+        <button id="run" disabled>Ξεκίνα τη μέτρηση</button>
+        <div id="results"></div>
+      </section>
+      <section>
+        <p>Άκου κάθε φωνή:</p>
+        <div id="voices"></div>
+      </section>
+      <small>Φωνές: Pocket TTS Greek (myned-ai, CC BY 4.0) · Kyutai Pocket TTS (MIT) · FLEURS (Google, CC BY 4.0)</small>
+    </main>
+    <script type="module" src="/src/voice/voiceTest.ts"></script>
+  </body>
+</html>

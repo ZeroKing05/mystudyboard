@@ -186,7 +186,13 @@ export function createEngine(deps: {
           await gate();
           if (!running) return;
           if (state !== "playing") setState("playing");
-          await perform(sec.steps[lesson.progress.step]);
+          const playing = perform(sec.steps[lesson.progress.step]);
+          // queued after the current line, so the voice makes the next two while this one plays
+          [...sec.steps.slice(lesson.progress.step + 1).map((s) => s.say), sec.checkQuestion.question]
+            .filter((t) => t?.trim())
+            .slice(0, 2)
+            .forEach((t) => speaker.prepare?.(t, tutor));
+          await playing;
           lesson.progress.step++;
           on.progress({ section: i, sections: n, elapsedS: elapsed() });
           await save();

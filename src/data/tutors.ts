@@ -14,7 +14,8 @@ export interface Tutor {
   boardFont: string;
   boardWeight: number;
   inkColor: string;
-  voice: { pitch: number; rate: number; index: number };
+  /** Device-voice settings, the Pocket TTS voice id, and which device voices may stand in. */
+  voice: { pitch: number; rate: number; index: number; neural: string; gender: "female" | "male" };
   isWolfie: boolean;
 }
 
@@ -39,7 +40,7 @@ export const TUTORS: Tutor[] = [
     boardFont: MYNERVE,
     boardWeight: 400,
     inkColor: "var(--ink)",
-    voice: { pitch: 1.0, rate: 0.9, index: 0 },
+    voice: { pitch: 1.0, rate: 0.9, index: 0, neural: "eleni", gender: "female" },
     isWolfie: false,
   },
   {
@@ -54,7 +55,7 @@ export const TUTORS: Tutor[] = [
     boardFont: PLAYPEN,
     boardWeight: 400,
     inkColor: "var(--ink)",
-    voice: { pitch: 1.15, rate: 1.05, index: 1 },
+    voice: { pitch: 1.15, rate: 1.05, index: 1, neural: "katerina", gender: "female" },
     isWolfie: false,
   },
   {
@@ -69,7 +70,7 @@ export const TUTORS: Tutor[] = [
     boardFont: COMIC,
     boardWeight: 400,
     inkColor: "var(--ink)",
-    voice: { pitch: 0.95, rate: 0.95, index: 2 },
+    voice: { pitch: 0.95, rate: 0.95, index: 2, neural: "athina", gender: "female" },
     isWolfie: false,
   },
   {
@@ -84,7 +85,7 @@ export const TUTORS: Tutor[] = [
     boardFont: PLAYPEN,
     boardWeight: 600,
     inkColor: "var(--ink)",
-    voice: { pitch: 1.1, rate: 1.0, index: 3 },
+    voice: { pitch: 1.1, rate: 1.0, index: 3, neural: "sophia", gender: "female" },
     isWolfie: false,
   },
   {
@@ -99,7 +100,7 @@ export const TUTORS: Tutor[] = [
     boardFont: ZEN,
     boardWeight: 400,
     inkColor: "var(--ink)",
-    voice: { pitch: 1.25, rate: 1.12, index: 4 },
+    voice: { pitch: 1.25, rate: 1.12, index: 4, neural: "fleurs_f1", gender: "female" },
     isWolfie: false,
   },
   {
@@ -114,7 +115,7 @@ export const TUTORS: Tutor[] = [
     boardFont: PLAYPEN,
     boardWeight: 300,
     inkColor: "var(--ink)",
-    voice: { pitch: 1.0, rate: 1.1, index: 5 },
+    voice: { pitch: 1.0, rate: 1.1, index: 5, neural: "fleurs_f2", gender: "female" },
     isWolfie: false,
   },
   {
@@ -129,7 +130,7 @@ export const TUTORS: Tutor[] = [
     boardFont: PLAYPEN,
     boardWeight: 700,
     inkColor: "var(--wolfie-ink)",
-    voice: { pitch: 1.4, rate: 1.05, index: 6 },
+    voice: { pitch: 1.4, rate: 1.05, index: 6, neural: "nikos", gender: "male" },
     isWolfie: true,
   },
 ];

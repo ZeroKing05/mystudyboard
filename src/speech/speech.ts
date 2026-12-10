@@ -17,6 +17,8 @@ export interface Speaker {
   pause(): void;
   resume(): void;
   muted: boolean;
+  /** Start making a line that will be spoken soon (the natural voice synthesises ahead). */
+  prepare?(text: string, tutor: Tutor): void;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

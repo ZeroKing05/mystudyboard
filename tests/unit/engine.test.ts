@@ -107,7 +107,7 @@ function fakeAi(opts: AiOpts = {}) {
   return { ai: ai as TutorAi, calls };
 }
 
-function setup(lesson = newLesson(), aiOpts: AiOpts = {}) {
+function setup(lesson = newLesson(), aiOpts: AiOpts = {}, sp: Speaker = speaker) {
   const b = fakeBoard();
   const a = fakeAi(aiOpts);
   const states: EngineState[] = [];
@@ -119,7 +119,7 @@ function setup(lesson = newLesson(), aiOpts: AiOpts = {}) {
     lesson,
     ai: a.ai,
     board: b.board,
-    speaker,
+    speaker: sp,
     tutor,
     save: async (l) => void saves.push(structuredClone(l)),
     on: {
@@ -171,6 +171,19 @@ describe("lesson engine", () => {
     expect(t.played[0].say).toBe(s0.steps[2].say);
     expect(t.calls).not.toContain("section0");
     expect(t.loaded[0].map((s) => s.say)).toEqual([s0.steps[0].say, s0.steps[1].say]);
+    t.engine.pause();
+    void done;
+  });
+
+  it("asks the speaker to prepare the next two lines while a step plays", async () => {
+    const prepared: string[] = [];
+    const t = setup(newLesson(), {}, { ...speaker, prepare: (text) => void prepared.push(text) });
+    t.board.hold(new Promise<void>(() => {}));
+    const done = t.engine.start();
+    await tick();
+    await tick();
+    expect(t.played[0].say).toBe(s0.steps[0].say);
+    expect(prepared).toEqual([s0.steps[1].say, s0.steps[2].say]);
     t.engine.pause();
     void done;
   });
