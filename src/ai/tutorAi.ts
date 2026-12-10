@@ -12,6 +12,7 @@ import {
   normalizePlan,
   normalizeSection,
   normalizeStep,
+  cleanWolfieSay,
 } from "./schema";
 import * as P from "./prompts";
 import { tutorById, type Tutor } from "../data/tutors";
@@ -149,8 +150,8 @@ export function createTutorAi(client: GeminiClient): TutorAi {
       });
       const qs = (Array.isArray(raw?.questions) ? raw.questions : [])
         .filter((x): x is string => typeof x === "string" && !!x.trim())
-        .map((x) => x.trim())
-        .slice(0, 5);
+        .slice(0, 5)
+        .map((x, i) => cleanWolfieSay(x.trim(), i));
       if (!qs.length) throw new GeminiError("bad_output", undefined, "no wolfie questions");
       return qs;
     },
@@ -165,10 +166,11 @@ export function createTutorAi(client: GeminiClient): TutorAi {
       const missing = (Array.isArray(raw?.missing) ? raw.missing : [])
         .filter((x): x is string => typeof x === "string" && !!x.trim())
         .map((x) => x.trim());
+      const step = requireStep(raw?.step, q.idPrefix, q.knownIds);
       return {
-        praise: typeof raw?.praise === "string" ? raw.praise.trim() : "",
+        praise: typeof raw?.praise === "string" ? cleanWolfieSay(raw.praise.trim()) : "",
         missing,
-        step: requireStep(raw?.step, q.idPrefix, q.knownIds),
+        step: { ...step, say: cleanWolfieSay(step.say) },
       };
     },
 
@@ -178,7 +180,8 @@ export function createTutorAi(client: GeminiClient): TutorAi {
         parts: [text(P.wolfieReportInstructions(q))],
         schema: STEP_SCHEMA,
       });
-      return requireStep(raw, "report", new Set());
+      const step = requireStep(raw, "report", new Set());
+      return { ...step, say: cleanWolfieSay(step.say) };
     },
   };
 }

@@ -126,6 +126,22 @@ describe("tutorAi", () => {
     expect((await createTutorAi(fakeClient(many).client).wolfieQuestions(plan)).length).toBe(5);
   });
 
+  it("Wolfie's prompts ask for friendly, direct questions without barking or repeats", async () => {
+    const { client, reqs } = fakeClient(wq);
+    await createTutorAi(client).wolfieQuestions(plan);
+    const all = reqs[0].system + "\n" + reqs[0].parts.map((p) => ("text" in p ? p.text : "")).join("\n");
+    expect(all).toContain("Μπορείς να μου πεις");
+    expect(all).toContain("μην επαναλαμβάνεις λέξεις");
+    expect(all).toContain("μία σύντομη φιλική πρόταση");
+    expect(all.toLowerCase()).not.toContain("γουφ");
+  });
+
+  it("wolfieQuestions cleans every question for speaking", async () => {
+    const qs = await createTutorAi(fakeClient({ questions: ["Γουφ! Τι τι γίνεται στην απονιτροποίηση;"] }).client)
+      .wolfieQuestions(plan);
+    expect(qs).toEqual(["Έχω μια ερώτηση για σένα. Τι γίνεται στην απονιτροποίηση;"]);
+  });
+
   it("wolfieFeedback and wolfieReport normalize their steps", async () => {
     const fb = await createTutorAi(fakeClient(wfb).client).wolfieFeedback({
       question: "q",

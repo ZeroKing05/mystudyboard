@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizePlan, normalizeSection, normalizeStep, normalizeCorrection } from "../../src/ai/schema";
+import { normalizePlan, normalizeSection, normalizeStep, normalizeCorrection, cleanWolfieSay } from "../../src/ai/schema";
 import { GeminiError } from "../../src/ai/gemini";
 import type { WriteAction, MarkAction } from "../../src/lesson/types";
 
@@ -158,5 +158,38 @@ describe("normalizeCorrection", () => {
   it("drops write marks without text", () => {
     const c = normalizeCorrection({ say: "x", marks: [{ kind: "write", box: [0, 0, 1, 1] }] });
     expect(c.marks).toEqual([]);
+  });
+});
+
+describe("cleanWolfieSay", () => {
+  it("drops barking and repeated words, and puts a friendly sentence before an opening question", () => {
+    expect(cleanWolfieSay("Γουφ γουφ! Πες μου, πες μου τι είναι;")).toBe("Έχω μια ερώτηση για σένα. Πες μου τι είναι;");
+  });
+
+  it("leaves a line that already opens with a friendly sentence", () => {
+    expect(cleanWolfieSay("Τέλεια! Μπορείς να μου πεις τι είναι;")).toBe("Τέλεια! Μπορείς να μου πεις τι είναι;");
+  });
+
+  it("removes barking in any spelling", () => {
+    expect(cleanWolfieSay("Woof! Ωραία το είπες, γαβ γαβ.")).toBe("Ωραία το είπες.");
+    expect(cleanWolfieSay("ΓΟΎΦ-γουφ! Μπράβο σου.")).toBe("Μπράβο σου.");
+  });
+
+  it("collapses a repeated word or phrase of up to three words", () => {
+    expect(cleanWolfieSay("Μπράβο μπράβο, το είπες πολύ πολύ καλά.")).toBe("Μπράβο, το είπες πολύ καλά.");
+    expect(cleanWolfieSay("Θα μου πεις, θα μου πεις τι κάνουν τα βακτήρια;")).toBe(
+      "Έχω μια ερώτηση για σένα. Θα μου πεις τι κάνουν τα βακτήρια;",
+    );
+  });
+
+  it("varies the opener by question number", () => {
+    const a = cleanWolfieSay("Τι γίνεται μετά;", 0);
+    const b = cleanWolfieSay("Τι γίνεται μετά;", 1);
+    expect(a).not.toBe(b);
+    expect(b).toMatch(/^[^;]+[.!] Τι γίνεται μετά;$/);
+  });
+
+  it("keeps statements as they are", () => {
+    expect(cleanWolfieSay("Η νιτροποίηση θέλει οξυγόνο.")).toBe("Η νιτροποίηση θέλει οξυγόνο.");
   });
 });

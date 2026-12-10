@@ -223,3 +223,62 @@ export function normalizeCorrection(raw: unknown): Correction {
   }
   return { say: text(r.say), marks };
 }
+
+// ---- Wolfie's spoken lines ----------------------------------------------------------------------------------
+
+/**
+ * A short friendly sentence before a question. Pocket TTS slurs short lines that open straight on a question
+ * («Μπορείς…», «Μου λες…»); a sentence before it fixes that (tools/voices/README.md).
+ */
+export const WOLFIE_OPENERS = ["Έχω μια ερώτηση για σένα.", "Τώρα έχω άλλη μία ερώτηση για σένα."];
+
+const plainWord = (w: string) =>
+  w.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}-]/gu, "");
+const isBark = (w: string) => {
+  const parts = plainWord(w).split("-").filter(Boolean);
+  return parts.length > 0 && parts.every((p) => /^(γουφ|woof|wouf|wuf|γαβ)+$/.test(p));
+};
+const endPunct = (w: string) => w.match(/[.!;?;…]+$/)?.[0] ?? "";
+const trailing = (w: string) => w.match(/[^\p{L}\p{N}]+$/u)?.[0] ?? "";
+const bare = (w: string) => w.replace(/[^\p{L}\p{N}]+$/u, "");
+
+/** Wolfie's line as he should say it: no barking, no doubled words, a friendly sentence before a question. */
+export function cleanWolfieSay(s: string, questionIndex = 0): string {
+  const words: string[] = [];
+  for (const w of s.split(/\s+/).filter(Boolean)) {
+    if (!isBark(w)) {
+      words.push(w);
+      continue;
+    }
+    // keep the sentence end a dropped bark carried: «το είπες, γαβ.» → «το είπες.»
+    const end = endPunct(w);
+    if (end && words.length && !endPunct(words[words.length - 1])) {
+      words[words.length - 1] = bare(words[words.length - 1]) + end;
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < words.length && !changed; i++) {
+      for (const n of [3, 2, 1]) {
+        if (i + 2 * n > words.length) continue;
+        const a = words.slice(i, i + n).map(plainWord).join(" ");
+        const b = words.slice(i + n, i + 2 * n).map(plainWord).join(" ");
+        if (!a || a !== b) continue;
+        // keep the first copy, with the punctuation that followed the second
+        words[i + n - 1] = bare(words[i + n - 1]) + trailing(words[i + 2 * n - 1]);
+        words.splice(i + n, n);
+        changed = true;
+        break;
+      }
+    }
+  }
+  let out = words.join(" ").trim();
+  if (!out) return out;
+  out = out.charAt(0).toUpperCase() + out.slice(1);
+  const firstEnd = out.match(/[.!;?;…]/)?.[0];
+  if (firstEnd === ";" || firstEnd === "?" || firstEnd === ";") {
+    out = `${WOLFIE_OPENERS[questionIndex % WOLFIE_OPENERS.length]} ${out}`;
+  }
+  return out;
+}
