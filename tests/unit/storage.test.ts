@@ -57,7 +57,8 @@ describe("storage", () => {
     await saveLesson(lesson("new", 5));
     const list = await listLessons();
     expect(list.map((l) => l.id)).toEqual(["new", "old"]);
-    expect(Object.keys(list[0]).sort()).toEqual(["createdAt", "id", "progress", "title", "tutorId"]);
+    expect(Object.keys(list[0]).sort()).toEqual(["createdAt", "id", "progress", "sectionCount", "title", "tutorId"]);
+    expect(list[0].sectionCount).toBe(3);
   });
 
   it("deleteLesson removes its sources and ink", async () => {

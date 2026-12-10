@@ -5,7 +5,7 @@ const DB_NAME = "msb";
 const KEY = "msb.geminiKey";
 const MODEL = "msb.model";
 
-type LessonSummary = Pick<Lesson, "id" | "title" | "createdAt" | "tutorId" | "progress">;
+type LessonSummary = Pick<Lesson, "id" | "title" | "createdAt" | "tutorId" | "progress"> & { sectionCount: number };
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -57,7 +57,14 @@ export async function listLessons(): Promise<LessonSummary[]> {
   const all = (await (await db()).getAll("lessons")) as Lesson[];
   return all
     .sort((a, b) => b.createdAt - a.createdAt)
-    .map(({ id, title, createdAt, tutorId, progress }) => ({ id, title, createdAt, tutorId, progress }));
+    .map(({ id, title, createdAt, tutorId, progress, plan }) => ({
+      id,
+      title,
+      createdAt,
+      tutorId,
+      progress,
+      sectionCount: plan.sections.length,
+    }));
 }
 
 export async function deleteLesson(id: string): Promise<void> {
