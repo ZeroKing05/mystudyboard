@@ -27,6 +27,27 @@ function greekVoices(synth: SpeechSynthesis): SpeechSynthesisVoice[] {
   return synth.getVoices().filter((v) => /^el([-_]|$)/i.test(v.lang));
 }
 
+/** Device voice names that say the voice is a woman's or a man's. */
+const FEMALE = /Athina|Melina|Μελίνα|Αθηνά|Maria|Μαρία|female|γυναικ/i;
+const MALE = /Stefanos|Στέφανος|Nestoras|Νέστορας|Nikos|Νίκος|\bmale\b|ανδρ/i;
+
+function voiceGender(v: SpeechSynthesisVoice): "female" | "male" | null {
+  if (MALE.test(v.name)) return "male";
+  // Google's Greek voice is a woman's, and its name says nothing about gender
+  if (FEMALE.test(v.name) || /google/i.test(v.name)) return "female";
+  return null;
+}
+
+/** A Greek device voice of the given gender, chosen by index; null when the device has none of that kind. */
+export function pickDeviceVoice(
+  voices: readonly SpeechSynthesisVoice[],
+  gender: "female" | "male",
+  index: number,
+): SpeechSynthesisVoice | null {
+  const fit = voices.filter((v) => /^el([-_]|$)/i.test(v.lang) && voiceGender(v) === gender);
+  return fit.length ? fit[index % fit.length] : null;
+}
+
 /** Chrome loads voices asynchronously; wait briefly for them the first time. */
 function waitForVoices(synth: SpeechSynthesis): Promise<void> {
   if (synth.getVoices().length) return Promise.resolve();
@@ -52,7 +73,10 @@ export function createSpeaker(
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "el-GR";
       const voices = greekVoices(synth);
-      if (voices.length) u.voice = voices[tutor.voice.index % voices.length];
+      const fit = pickDeviceVoice(voices, tutor.voice.gender, tutor.voice.index);
+      // none of the right kind: the device's default Greek voice, with the tutor's pitch
+      if (fit) u.voice = fit;
+      else if (voices.length) u.voice = voices.find((v) => v.default) ?? voices[0];
       u.pitch = tutor.voice.pitch;
       u.rate = tutor.voice.rate;
       const ok = await new Promise<boolean>((resolve) => {

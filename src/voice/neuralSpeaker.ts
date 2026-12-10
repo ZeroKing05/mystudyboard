@@ -66,13 +66,15 @@ export interface NeuralSpeakerOptions {
 
 export type NeuralSpeaker = Speaker & { prepare(text: string, tutor: Tutor): void };
 
+/** Line ids are unique across speakers that share one worker, so a late message never reaches a new line. */
+let nextId = 1;
+
 export function createNeuralSpeaker(opts: NeuralSpeakerOptions): NeuralSpeaker {
   const { worker, audio, fallback } = opts;
   const rate = opts.sampleRate ?? 24000;
   const lines = new Map<string, Line>();
   const byId = new Map<number, Line>();
   const playing = new Set<SourceLike>();
-  let nextId = 1;
   let broken = false;
   let slow = false;
   let stopToken = 0;

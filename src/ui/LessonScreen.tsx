@@ -8,7 +8,8 @@ import { createEngine, type Engine, type EngineState } from "../lesson/engine";
 import { loadInk, loadLesson, saveInk, saveLesson } from "../lesson/storage";
 import type { Lesson, SubtitleEntry } from "../lesson/types";
 import { makeAi } from "../services";
-import { createSpeaker, getSpeedFactor, type Speaker } from "../speech/speech";
+import { getSpeedFactor } from "../speech/speech";
+import { appSpeaker, type AppSpeaker } from "../voice/appSpeaker";
 import { ChatPanel, type ChatMessage } from "./components/ChatPanel";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { FullscreenButton } from "./components/FullscreenButton";
@@ -16,17 +17,24 @@ import { ItemMenu } from "./components/ItemMenu";
 import { QuestionBox } from "./components/QuestionBox";
 import { mmss, Timeline } from "./components/Timeline";
 import { Toolbar } from "./components/Toolbar";
+import { VoiceCard, VoiceNotice } from "./components/VoiceCard";
 import { S } from "./strings";
 
 /** Shared board + ink surface used by the lesson and Wolfie screens. */
 export interface Surface {
   board: BoardView;
   ink: Ink;
-  speaker: Speaker;
+  speaker: AppSpeaker;
   ai: TutorAi;
 }
 
-export function useSurface(lessonId: string, onReady: (s: Surface) => void | (() => void)) {
+export function useSurface(
+  lessonId: string,
+  onReady: (s: Surface) => void | (() => void),
+  onVoiceSlow: () => void = () => {},
+) {
+  const slowRef = useRef(onVoiceSlow);
+  slowRef.current = onVoiceSlow;
   const svgRef = useRef<SVGSVGElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -60,7 +68,7 @@ export function useSurface(lessonId: string, onReady: (s: Surface) => void | (()
       saveTimer = setTimeout(() => void saveInk(lessonId, ink.strokes()), 1000);
     });
     void loadInk(lessonId).then((s) => ink.load(s));
-    const speaker = createSpeaker(undefined, undefined, getSpeedFactor());
+    const speaker = appSpeaker(getSpeedFactor(), () => slowRef.current());
     surface.current = { board, ink, speaker, ai: makeAi() };
     const cleanup = onReady(surface.current);
     return () => {
@@ -108,6 +116,7 @@ export function LessonScreen(props: { lessonId: string; onHome: () => void; onWo
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [tool, setTool] = useState<InkTool>("none");
   const [question, setQuestion] = useState("");
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null);
@@ -166,6 +175,9 @@ export function LessonScreen(props: { lessonId: string; onHome: () => void; onWo
       engineRef.current = engine;
       s.board.onItemTap((_id, text) => setMenu({ ...lastPointer.current, text }));
       document.documentElement.requestFullscreen?.().catch(() => {});
+      // know which voice speaks before the first line, so the voice doesn't change after it
+      await s.speaker.ready;
+      if (cancelled) return;
       await engine.start();
     })();
     return () => {
@@ -173,7 +185,7 @@ export function LessonScreen(props: { lessonId: string; onHome: () => void; onWo
       engineRef.current?.pause();
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     };
-  });
+  }, () => setVoiceNotice(S.voicesSlow));
 
   useEffect(() => {
     surface.current?.ink.setTool(tool);
@@ -303,6 +315,8 @@ export function LessonScreen(props: { lessonId: string; onHome: () => void; onWo
         />
       </div>
       <div class="lesson-float">
+        <VoiceCard onReady={() => void surface.current?.speaker.refresh()} />
+        <VoiceNotice message={voiceNotice} onClose={() => setVoiceNotice(null)} />
         <ErrorBanner
           message={error}
           onRetry={state === "error" ? () => (setError(null), void engine?.start()) : undefined}

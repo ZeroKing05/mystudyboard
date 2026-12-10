@@ -68,6 +68,20 @@ export const S = {
   // lesson
   pause: "Παύση",
   fullscreen: "Πλήρης οθόνη",
+  // natural voices
+  voicesOffer: (mb: number) => `Κατέβασε τις φυσικές φωνές (≈${mb} MB, μία φορά). Καλύτερα με Wi-Fi.`,
+  voicesNotNow: "Όχι τώρα",
+  voicesDownloading: (pct: number) => `Κατεβαίνουν οι φωνές… ${pct}%`,
+  voicesSlow: "Η συσκευή είναι αργή για τις φυσικές φωνές — χρησιμοποιώ τη φωνή της συσκευής.",
+  voicesTitle: "Φυσικές φωνές",
+  voicesOn: "ενεργές",
+  voicesOff: "ανενεργές",
+  voicesPartial: "μισοκατεβασμένες",
+  voicesDownload: "Κατέβασμα φωνών",
+  voicesDelete: "Διαγραφή φωνών",
+  voicesTest: "Δοκιμή φωνών",
+  voicesCredits:
+    "Φωνές: Pocket TTS Greek (myned-ai, CC BY 4.0), βασισμένο στο Kyutai Pocket TTS (MIT). Ζωή και Μία: ηχογραφήσεις Google FLEURS (CC BY 4.0).",
   exitFullscreen: "Έξοδος από πλήρη οθόνη",
   play: "Συνέχεια",
   sectionShort: (i: number, n: number) => `Ενότητα ${i}/${n}`,

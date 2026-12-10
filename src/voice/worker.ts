@@ -47,6 +47,7 @@ async function start(wanted: Backend): Promise<{ synth: PocketSynth; backend: Ba
 }
 
 let ready: Promise<PocketSynth> | null = null;
+let started: Backend | null = null;
 let queue: Promise<void> = Promise.resolve();
 const queued = new Set<number>();
 const cancelled = new Set<number>();
@@ -72,17 +73,12 @@ async function say(id: number, text: string, voice: string) {
 self.onmessage = (e: MessageEvent<WorkerIn>) => {
   const m = e.data;
   if (m.type === "init") {
-    ready = start(m.backend).then(
-      ({ synth, backend }) => {
-        post({ type: "ready", backend });
-        return synth;
-      },
-      (err) => {
-        post({ type: "error", message: String((err as Error)?.message ?? err) });
-        throw err;
-      },
+    // every screen's speaker sends init; the models load once per visit
+    ready ??= start(m.backend).then(({ synth, backend }) => ((started = backend), synth));
+    ready.then(
+      () => post({ type: "ready", backend: started! }),
+      (err) => post({ type: "error", message: String((err as Error)?.message ?? err) }),
     );
-    ready.catch(() => {});
   } else if (m.type === "say") {
     queued.add(m.id);
     queue = queue.then(() => say(m.id, m.text, m.voice));

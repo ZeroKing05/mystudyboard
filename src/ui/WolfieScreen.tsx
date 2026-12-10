@@ -7,6 +7,7 @@ import type { Lesson } from "../lesson/types";
 import { createWolfieSession, type WolfieSession } from "../lesson/wolfie";
 import { ChatPanel, type ChatMessage } from "./components/ChatPanel";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { VoiceCard, VoiceNotice } from "./components/VoiceCard";
 import { FullscreenButton } from "./components/FullscreenButton";
 import { QuestionBox } from "./components/QuestionBox";
 import { Toolbar } from "./components/Toolbar";
@@ -22,6 +23,7 @@ export function WolfieScreen(props: { lessonId: string; onHome: () => void }) {
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [state, setState] = useState<WolfieSession["state"]>("asking");
   const [error, setError] = useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [tool, setTool] = useState<InkTool>("none");
   const [checking, setChecking] = useState(false);
@@ -45,9 +47,10 @@ export function WolfieScreen(props: { lessonId: string; onHome: () => void }) {
       });
       session.current = ws;
       document.documentElement.requestFullscreen?.().catch(() => {});
+      await s.speaker.ready;
       await ws.begin();
     })();
-  });
+  }, () => setVoiceNotice(S.voicesSlow));
 
   useEffect(() => {
     surface.current?.ink.setTool(tool);
@@ -107,6 +110,8 @@ export function WolfieScreen(props: { lessonId: string; onHome: () => void }) {
         />
       </div>
       <div class="lesson-float">
+        <VoiceCard onReady={() => void surface.current?.speaker.refresh()} />
+        <VoiceNotice message={voiceNotice} onClose={() => setVoiceNotice(null)} />
         <ErrorBanner message={error} onClose={() => setError(null)} />
         <QuestionBox
           value={answer}

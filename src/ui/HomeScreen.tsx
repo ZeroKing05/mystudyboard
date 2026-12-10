@@ -6,6 +6,7 @@ import { deleteLesson, listLessons, saveLesson, saveSource, settings } from "../
 import type { Lesson } from "../lesson/types";
 import { makeAi } from "../services";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { VoiceSettings } from "./components/VoiceCard";
 import { Hero } from "./components/Hero";
 import { TutorList } from "./components/TutorList";
 import { S } from "./strings";
@@ -266,6 +267,7 @@ function SettingsDialog(props: { onClose: () => void; onChangeKey: () => void })
         </label>
         <p class="hint">{S.modelHint}</p>
         <ErrorBanner message={error} />
+        <VoiceSettings />
         <div class="row">
           <button class="btn btn-outline" onClick={props.onChangeKey}>
             {S.changeKey}
