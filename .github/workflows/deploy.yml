@@ -24,6 +24,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check the voice pack is complete
+        run: |
+          test -f public/voices/manifest.json
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("public/voices/manifest.json", "utf8"));
+            for (const f of m.files) {
+              const p = "public/voices/" + f.name;
+              if (!fs.existsSync(p) || fs.statSync(p).size !== f.bytes) { console.error("missing or wrong size: " + p); process.exit(1); }
+            }
+            console.log(m.files.length + " voice files OK");
+          '
       - run: npx vitest run
       - run: npx vite build
       - uses: actions/configure-pages@v5

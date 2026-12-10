@@ -81,7 +81,7 @@ export const S = {
   voicesDelete: "Διαγραφή φωνών",
   voicesTest: "Δοκιμή φωνών",
   voicesCredits:
-    "Φωνές: Pocket TTS Greek (myned-ai, CC BY 4.0), βασισμένο στο Kyutai Pocket TTS (MIT). Ζωή και Μία: ηχογραφήσεις Google FLEURS (CC BY 4.0).",
+    "Φωνές: Pocket TTS Greek (myned-ai, CC BY 4.0), βασισμένο στο Kyutai Pocket TTS (MIT), σε μορφή ONNX από τον MaTsaou (CC BY 4.0). Φωνές αναφοράς: Mozilla Common Voice (CC0)· Ζωή και Μία: Google FLEURS (CC BY 4.0).",
   exitFullscreen: "Έξοδος από πλήρη οθόνη",
   play: "Συνέχεια",
   sectionShort: (i: number, n: number) => `Ενότητα ${i}/${n}`,

@@ -48,7 +48,7 @@ beginning to end in Greek, writing and speaking. Questions get real answers.
   Play Store packaging is possible later but costs a $25 developer fee.
 - Accounts, or syncing between devices.
 - Six truly different voices. The tablet's Greek voices are limited (often 1–2), so the teachers differ by voice
-  where the device has several, and otherwise by pitch and speed.
+  where the device has several, and otherwise by pitch and speed. (Later added: see `docs/superpowers/specs/2026-12-10-voices-design.md`.)
 - Correcting live while you write. Correction happens when you press Check.
 - AI that runs on the tablet itself.
 
@@ -143,6 +143,8 @@ stronger model.
   - Text reveals glyph by glyph; shapes draw with hand-drawn strokes (e.g. rough.js style).
 - **Voice:** the browser's built-in speech (Web Speech API, `el-GR`), with a different voice, pitch and rate per
   teacher. If speech is unavailable, subtitles still drive the timing.
+  Superseded by on-device natural voices (Pocket TTS Greek), with the device voices as fallback:
+  see `docs/superpowers/specs/2026-12-10-voices-design.md`.
 - **Spoken questions:** browser speech recognition in Greek where available (Chrome on Android); otherwise typing only.
 - **Board corrections:** a picture of the board is sent to Gemini, which returns corrections with approximate boxes in
   0–1 coordinates. These are drawn on top in red, with a spoken explanation.
