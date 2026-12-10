@@ -7,16 +7,35 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:5199/mystudyboard/",
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 1,
     hasTouch: true,
     trace: "off",
   },
-  webServer: {
-    command: "npx vite --port 5199 --strictPort",
-    url: "http://localhost:5199/mystudyboard/",
-    reuseExistingServer: true,
-    timeout: 60_000,
-  },
+  projects: [
+    {
+      name: "dev",
+      testIgnore: /pwa\.spec\.ts/,
+      use: { baseURL: "http://localhost:5199/mystudyboard/" },
+    },
+    {
+      name: "preview",
+      testMatch: /pwa\.spec\.ts/,
+      use: { baseURL: "http://localhost:5200/mystudyboard/" },
+    },
+  ],
+  webServer: [
+    {
+      command: "npx vite --port 5199 --strictPort",
+      url: "http://localhost:5199/mystudyboard/",
+      reuseExistingServer: true,
+      timeout: 60_000,
+    },
+    {
+      command: "npx vite build && npx vite preview --port 5200 --strictPort",
+      url: "http://localhost:5200/mystudyboard/",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
 });
