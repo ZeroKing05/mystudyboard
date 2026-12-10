@@ -4,6 +4,7 @@ import { settings } from "./lesson/storage";
 import { HomeScreen } from "./ui/HomeScreen";
 import { LessonScreen } from "./ui/LessonScreen";
 import { SetupScreen } from "./ui/SetupScreen";
+import { WolfieScreen } from "./ui/WolfieScreen";
 
 type Screen = { name: "setup" } | { name: "home" } | { name: "lesson"; id: string } | { name: "wolfie"; id: string };
 
@@ -24,7 +25,7 @@ export function App() {
     case "lesson":
       return <LessonScreen lessonId={screen.id} onHome={home} onWolfie={(id) => setScreen({ name: "wolfie", id })} />;
     case "wolfie":
-      return <LessonScreen lessonId={screen.id} onHome={home} />;
+      return <WolfieScreen lessonId={screen.id} onHome={home} />;
     default:
       return (
         <HomeScreen

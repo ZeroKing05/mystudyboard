@@ -434,3 +434,9 @@ img { display: block; }
 .lesson-body.chat-open .board-wrap { margin-right: calc(min(360px, 42vw) + 8px); }
 .lesson-float { left: 96px; right: auto; }
 .lesson-body.chat-open ~ .lesson-float { width: min(440px, calc(100vw - min(360px, 42vw) - 130px)); }
+.wolfie-mode .lesson-top { background: var(--wolfie); }
+.wolfie-badge { font-size: 22px; }
+.wolfie-chat-hero { width: 64px; height: auto; }
+.wolfie-mode .lesson { grid-template-rows: auto 1fr; }
+main.wolfie-mode { grid-template-rows: auto 1fr; }
+main.wolfie-mode .lesson-float { bottom: 18px; }
