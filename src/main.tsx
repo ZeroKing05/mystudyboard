@@ -1,0 +1,22 @@
+import { render } from "preact";
+import "@fontsource/playpen-sans/latin-300.css";
+import "@fontsource/playpen-sans/greek-300.css";
+import "@fontsource/playpen-sans/latin-400.css";
+import "@fontsource/playpen-sans/greek-400.css";
+import "@fontsource/playpen-sans/latin-600.css";
+import "@fontsource/playpen-sans/greek-600.css";
+import "@fontsource/playpen-sans/latin-700.css";
+import "@fontsource/playpen-sans/greek-700.css";
+import "@fontsource/zen-kurenaido/latin-400.css";
+import "@fontsource/zen-kurenaido/greek-400.css";
+import "@fontsource/mynerve/latin-400.css";
+import "@fontsource/mynerve/greek-400.css";
+import "@fontsource/comic-relief/latin-400.css";
+import "@fontsource/comic-relief/greek-400.css";
+import "@fontsource/comic-relief/latin-700.css";
+import "@fontsource/comic-relief/greek-700.css";
+import "./styles/theme.css";
+import "./styles/app.css";
+import { App } from "./app";
+
+render(<App />, document.getElementById("app")!);

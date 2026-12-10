@@ -1,0 +1,25 @@
+:root {
+  --bg: #FBF7EF;
+  --ink: #2B2F45;
+  --accent: #7B4FC9;
+  --lilac: #E6D9FA;
+  --pink-hl: #F9D3E3;
+  --yellow-hl: #FFF0A8;
+  --green-pill: #CDEFC9;
+  --green-pill-border: #6BBF6A;
+  --red: #D9453F;
+  --green: #2E8B57;
+  --nora: #E3F0DF;
+  --lulu: #FBE1EA;
+  --athena: #DDE9F8;
+  --iris: #ECE3F8;
+  --zoe: #FFE3D3;
+  --mia: #FFF4D6;
+  --wolfie: #FFF3B0;
+  --wolfie-ink: #B8692E;
+  --card: #FFFFFF;
+  --line: #E8E1D3;
+  --muted: #6B6E80;
+  --radius: 18px;
+  --ui-font: 'Playpen Sans', cursive;
+}
