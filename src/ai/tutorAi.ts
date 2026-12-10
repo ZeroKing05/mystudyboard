@@ -13,6 +13,7 @@ import {
   normalizeSection,
   normalizeStep,
   cleanWolfieSay,
+  isGreeklish,
 } from "./schema";
 import * as P from "./prompts";
 import { tutorById, type Tutor } from "../data/tutors";
@@ -150,6 +151,7 @@ export function createTutorAi(client: GeminiClient): TutorAi {
       });
       const qs = (Array.isArray(raw?.questions) ? raw.questions : [])
         .filter((x): x is string => typeof x === "string" && !!x.trim())
+        .filter((x) => !isGreeklish(x))
         .slice(0, 5)
         .map((x, i) => cleanWolfieSay(x.trim(), i));
       if (!qs.length) throw new GeminiError("bad_output", undefined, "no wolfie questions");

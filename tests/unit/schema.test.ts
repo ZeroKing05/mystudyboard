@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizePlan, normalizeSection, normalizeStep, normalizeCorrection, cleanWolfieSay } from "../../src/ai/schema";
+import { normalizePlan, normalizeSection, normalizeStep, normalizeCorrection, cleanWolfieSay, isGreeklish } from "../../src/ai/schema";
 import { GeminiError } from "../../src/ai/gemini";
 import type { WriteAction, MarkAction } from "../../src/lesson/types";
 
@@ -191,5 +191,44 @@ describe("cleanWolfieSay", () => {
 
   it("keeps statements as they are", () => {
     expect(cleanWolfieSay("Η νιτροποίηση θέλει οξυγόνο.")).toBe("Η νιτροποίηση θέλει οξυγόνο.");
+  });
+});
+
+describe("isGreeklish", () => {
+  it("spots Greek written in Latin letters", () => {
+    expect(isGreeklish("Ti einai i nitropoiisi kai giati xreiazetai oxygono")).toBe(true);
+    expect(isGreeklish("Kalimera! Simera tha mathoume gia to azoto.")).toBe(true);
+  });
+
+  it("allows formulas, symbols, units and short Latin terms in Greek text", () => {
+    expect(isGreeklish("Η αμμωνία (NH₄⁺) γίνεται NO₂⁻ με O₂")).toBe(false);
+    expect(isGreeklish("pH 7")).toBe(false);
+    expect(isGreeklish("Το BOD₅ είναι 250 mg/L στα λύματα")).toBe(false);
+    expect(isGreeklish("Τα βακτήρια Nitrosomonas (Nitrosomonas europaea) κάνουν τη νιτροποίηση")).toBe(false);
+    expect(isGreeklish("")).toBe(false);
+    expect(isGreeklish("Nitrosomonas, Nitrobacter")).toBe(false);
+    expect(isGreeklish("Escherichia coli και Pseudomonas")).toBe(false);
+  });
+});
+
+describe("Greek alphabet only", () => {
+  const step = (say: string, text = "Νιτροποίηση") => ({ say, board: [{ kind: "title", id: "t", text }] });
+
+  it("a section with a Greeklish line is bad output", () => {
+    expect(() => normalizeSection({ steps: [step("Ti einai i nitropoiisi kai giati xreiazetai")] }, "s0")).toThrow(
+      expect.objectContaining({ code: "bad_output" }),
+    );
+  });
+
+  it("Greeklish written on the board is bad output too", () => {
+    expect(() => normalizeStep(step("Ας δούμε.", "Nitropoiisi kai apo-nitropoiisi"), "a", new Set())).toThrow(
+      expect.objectContaining({ code: "bad_output" }),
+    );
+  });
+
+  it("Greek with formulas passes", () => {
+    expect(normalizeStep(step("Η αμμωνία NH₄⁺ γίνεται NO₂⁻.", "NH₄⁺ → NO₂⁻"), "a", new Set())?.say).toBe(
+      "Η αμμωνία NH₄⁺ γίνεται NO₂⁻.",
+    );
   });
 });

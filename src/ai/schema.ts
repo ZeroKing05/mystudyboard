@@ -177,6 +177,7 @@ export function normalizeStep(raw: unknown, idPrefix: string, knownIds: Set<stri
     }
   }
   if (!say && !board.length) return null;
+  rejectGreeklish(say, ...board.flatMap((a) => ("text" in a && typeof a.text === "string" ? [a.text] : [])));
   return { say, board };
 }
 
@@ -189,6 +190,7 @@ export function normalizeSection(raw: unknown, idPrefix: string, knownIds: Set<s
   }
   if (!steps.length) throw new GeminiError("bad_output", undefined, "section has no valid steps");
   const cq = isObj(r.checkQuestion) ? r.checkQuestion : {};
+  rejectGreeklish(text(cq.question));
   return { steps, checkQuestion: { question: text(cq.question), expected: text(cq.expected) } };
 }
 
@@ -281,4 +283,37 @@ export function cleanWolfieSay(s: string, questionIndex = 0): string {
     out = `${WOLFIE_OPENERS[questionIndex % WOLFIE_OPENERS.length]} ${out}`;
   }
   return out;
+}
+
+// ---- Greek alphabet only ------------------------------------------------------------------------------------
+
+const UNIT = /^(mg|μg|g|kg|mL|ml|L|l|km|m|cm|mm|nm|h|min|s|d|pH|ppm)(\/[A-Za-z]+)?[.,;:!?]?$/;
+
+/** Small Greek words as they look in Greeklish; scientific Latin names never contain them. */
+const GREEKLISH_WORDS = new Set(
+  ("kai ke einai ine eimai ime to ta tin ton tis tou twn ton ti i o oi ena enas mia na tha den de me se gia ap apo " +
+    "pou poy pos pws oti otan alla giati sto sti stin ston stis stous kala nai oxi ochi ego esy afto auto poli poly " +
+    "pio exei echei exoun mou sou mas sas").split(" "),
+);
+
+/**
+ * True when a line is Greek written in Latin letters: after dropping formulas, symbols, units, digits, capitals
+ * abbreviations and Latin terms in brackets, at least 40 % of the letters left (and at least 8) are Latin, and
+ * at least one small Greek word («kai», «einai», «to»…) is among them, which keeps Latin names like
+ * «Nitrosomonas» allowed.
+ */
+export function isGreeklish(s: string): boolean {
+  const kept = s
+    .replace(/\([^()]*[A-Za-z][^()]*\)/g, " ")
+    .split(/\s+/)
+    .filter((w) => !/[0-9₀-₉⁰-⁹⁺⁻]/.test(w) && !UNIT.test(w) && !/^[A-Z]{1,6}[.,;:!?]?$/.test(w))
+    .join(" ");
+  const latin = (kept.match(/[A-Za-z]/g) ?? []).length;
+  const greek = (kept.match(/[\u0370-\u03FF\u1F00-\u1FFF]/g) ?? []).length;
+  const words = kept.toLowerCase().split(/[^a-z]+/);
+  return latin >= 8 && latin / (latin + greek) >= 0.4 && words.some((w) => GREEKLISH_WORDS.has(w));
+}
+
+function rejectGreeklish(...lines: string[]) {
+  if (lines.some(isGreeklish)) throw new GeminiError("bad_output", undefined, "Greeklish output");
 }

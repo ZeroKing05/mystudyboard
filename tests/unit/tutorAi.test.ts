@@ -3,6 +3,7 @@ import { createTutorAi } from "../../src/ai/tutorAi";
 import type { GeminiClient, Part } from "../../src/ai/gemini";
 import { PLAN_SCHEMA, SECTION_SCHEMA, CORRECTION_SCHEMA } from "../../src/ai/schema";
 import { tutorById } from "../../src/data/tutors";
+import { GREEK_ONLY } from "../../src/ai/prompts";
 import type { WriteAction } from "../../src/lesson/types";
 import plan from "../fixtures/plan.json";
 import section1 from "../fixtures/section1.json";
@@ -47,7 +48,7 @@ describe("tutorAi", () => {
     const { client, reqs } = fakeClient(plan);
     await createTutorAi(client).createPlan([{ text: "x" }], athena);
     expect(reqs[0].system).toContain(athena.style);
-    expect(reqs[0].system).toContain("Απάντησε πάντα στα Ελληνικά.");
+    expect(reqs[0].system).toContain(GREEK_ONLY);
   });
 
   it("generateSection sends only that section's notes and prefixes ids with s<index>", async () => {
@@ -124,6 +125,33 @@ describe("tutorAi", () => {
     const many = { questions: ["a", "b", "c", "d", "e", "f", "g"] };
     expect((await createTutorAi(fakeClient(wq).client).wolfieQuestions(plan)).length).toBe(3);
     expect((await createTutorAi(fakeClient(many).client).wolfieQuestions(plan)).length).toBe(5);
+  });
+
+  it("the Greek-only rule names the Greek alphabet and forbids Greeklish", () => {
+    expect(GREEK_ONLY).toContain("ελληνικό αλφάβητο");
+    expect(GREEK_ONLY).toContain("Greeklish");
+  });
+
+  it("a question typed in Greeklish is sent as typed, under the Greek-alphabet rule", async () => {
+    const { client, reqs } = fakeClient(answer);
+    await createTutorAi(client).answerQuestion({
+      question: "ti einai i nitropoiisi",
+      plan,
+      section: 0,
+      recent: [],
+      tutor: athena,
+      knownIds: new Set(),
+      idPrefix: "q1",
+    });
+    expect(reqs[0].parts.map((p) => ("text" in p ? p.text : "")).join("\n")).toContain("ti einai i nitropoiisi");
+    expect(reqs[0].system).toContain(GREEK_ONLY);
+  });
+
+  it("Wolfie never asks a question in Greeklish", async () => {
+    const qs = await createTutorAi(
+      fakeClient({ questions: ["Ti einai i nitropoiisi kai giati xreiazetai;", "Τι γίνεται στην απονιτροποίηση;"] }).client,
+    ).wolfieQuestions(plan);
+    expect(qs).toEqual(["Έχω μια ερώτηση για σένα. Τι γίνεται στην απονιτροποίηση;"]);
   });
 
   it("Wolfie's prompts ask for friendly, direct questions without barking or repeats", async () => {

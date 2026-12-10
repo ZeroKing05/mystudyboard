@@ -1,7 +1,8 @@
 import type { Tutor } from "../data/tutors";
 import type { LessonPlan } from "../lesson/types";
 
-export const GREEK_ONLY = "Απάντησε πάντα στα Ελληνικά.";
+export const GREEK_ONLY =
+  "Απάντησε πάντα στα Ελληνικά, γραμμένα με το ελληνικό αλφάβητο, ποτέ σε Greeklish (ελληνικά με λατινικούς χαρακτήρες), ακόμα κι αν η μαθήτρια γράφει σε Greeklish. Λατινικά μόνο για χημικούς τύπους, σύμβολα και μονάδες.";
 
 const BOARD_RULES = `
 ΚΑΝΟΝΕΣ ΠΙΝΑΚΑ (το "board" κάθε βήματος):
