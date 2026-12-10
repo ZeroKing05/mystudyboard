@@ -75,7 +75,8 @@ export function useSurface(
       ro.disconnect();
       clearTimeout(saveTimer);
       void saveInk(lessonId, ink.strokes());
-      speaker.stop();
+      speaker.dispose();
+      surface.current = null;
       if (typeof cleanup === "function") cleanup();
     };
   }, [lessonId]);

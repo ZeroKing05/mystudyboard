@@ -3,25 +3,31 @@
  * The voice worker: runs Pocket TTS off the main thread. Lines are made one at a time, in the order asked.
  * GitHub Pages can't send COOP/COEP headers, so WASM runs single-threaded; WebGPU is tried first where it exists.
  */
-import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
-import asyncifyUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
 import { createPocketSynth, type OrtLike, type PocketSynth } from "./pocket";
-import { createPackStore } from "./pack";
+import { createPackStore, PACK_CACHE } from "./pack";
+import { ortWasm } from "./ortWasm";
 import { speakable } from "./text";
 import type { Backend, WorkerIn, WorkerOut } from "./neuralSpeaker";
 
 declare const self: DedicatedWorkerGlobalScope;
 
-type OrtModule = OrtLike & { env: { wasm: { numThreads?: number; wasmPaths?: unknown } } };
+type OrtModule = OrtLike & { env: { wasm: { numThreads?: number; wasmBinary?: Uint8Array } } };
 
 const post = (m: WorkerOut, transfer: Transferable[] = []) => self.postMessage(m, transfer);
 
+/**
+ * The ONNX Runtime build for a backend, running on the wasm from the voice download (never fetched here, so it
+ * never comes down unasked). When WebGPU fails, the plain WASM build takes over.
+ */
 async function loadOrt(backend: Backend): Promise<OrtModule> {
+  const res = await (await caches.open(PACK_CACHE)).match(ortWasm(backend).url);
+  if (!res) throw new Error("speech engine not downloaded");
+  const binary = new Uint8Array(await res.arrayBuffer());
   const ort = (backend === "webgpu"
     ? await import("onnxruntime-web/webgpu")
     : await import("onnxruntime-web/wasm")) as unknown as OrtModule;
   ort.env.wasm.numThreads = 1;
-  ort.env.wasm.wasmPaths = { wasm: backend === "webgpu" ? asyncifyUrl : wasmUrl };
+  ort.env.wasm.wasmBinary = binary;
   return ort;
 }
 
@@ -38,6 +44,8 @@ async function start(wanted: Backend): Promise<{ synth: PocketSynth; backend: Ba
       const synth = await createPocketSynth({
         ort, manifest, files, sessionOptions: { executionProviders: [backend], graphOptimizationLevel: "all" },
       });
+      // the sessions hold their own copy of the models: let go of the raw bytes (≈130 MB)
+      files.clear();
       return { synth, backend };
     } catch (e) {
       last = e;
@@ -60,8 +68,13 @@ async function say(id: number, text: string, voice: string) {
   running.set(id, ctl);
   try {
     const synth = await ready!;
-    const r = await synth.synthesize(speakable(text), voice, (pcm) => post({ type: "chunk", id, pcm }, [pcm.buffer]),
-      ctl.signal);
+    const t0 = performance.now();
+    const r = await synth.synthesize(
+      speakable(text),
+      voice,
+      (pcm) => post({ type: "chunk", id, pcm, computeMs: performance.now() - t0 }, [pcm.buffer]),
+      ctl.signal,
+    );
     post({ type: "done", id, computeMs: r.computeMs, audioMs: (r.pcm.length / 24000) * 1000 });
   } catch (e) {
     if ((e as Error).name !== "AbortError") post({ type: "error", id, message: String((e as Error).message ?? e) });

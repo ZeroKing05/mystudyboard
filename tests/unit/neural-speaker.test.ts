@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { createNeuralSpeaker, type AudioContextLike, type WorkerLike, type WorkerOut } from "../../src/voice/neuralSpeaker";
 import type { Speaker } from "../../src/speech/speech";
 import { tutorById } from "../../src/data/tutors";
@@ -230,5 +230,115 @@ describe("neural speaker", () => {
     const t = setup();
     await t.sp.speak("  ", athena);
     expect(t.says()).toHaveLength(0);
+  });
+
+  describe("never leaves the lesson silent", () => {
+    afterEach(() => vi.useRealTimers());
+    const chunk = (n = 7680) => new Float32Array(n).fill(0.1); // 0.32 s, one Mimi step of 4 frames
+
+    it("speaks a line with the device voice when the worker sends nothing for 8 s", async () => {
+      vi.useFakeTimers();
+      const t = setup();
+      let finished = false;
+      const p = t.sp.speak("Καμία απάντηση.", athena).then(() => (finished = true));
+      await vi.advanceTimersByTimeAsync(7900);
+      expect(finished).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      await p;
+      expect(t.spoken).toEqual(["Καμία απάντηση."]);
+      expect(t.sent).toContainEqual({ type: "cancel", id: t.says()[0].id });
+    });
+
+    it("a device far slower than real time switches to the device voice before the first line plays", async () => {
+      const t = setup();
+      const p = t.sp.speak("Η νιτροποίηση γίνεται σε δύο στάδια.", athena);
+      await tick();
+      const id = t.says()[0].id!;
+      // three chunks (0.96 s of audio) that took 4 s to make: five times slower than real time
+      t.emit({ type: "chunk", id, pcm: chunk(), computeMs: 1500 });
+      t.emit({ type: "chunk", id, pcm: chunk(), computeMs: 2800 });
+      t.emit({ type: "chunk", id, pcm: chunk(), computeMs: 4000 });
+      await p;
+      expect(t.sources).toHaveLength(0);
+      expect(t.spoken).toEqual(["Η νιτροποίηση γίνεται σε δύο στάδια."]);
+      expect(t.onSlow).toHaveBeenCalledTimes(1);
+      expect(t.sent).toContainEqual({ type: "cancel", id });
+    });
+
+    it("a line that is slow to make on its own switches at once, without waiting for three lines", async () => {
+      const t = setup();
+      const p = t.sp.speak("Ένα.", athena);
+      await tick();
+      const id = t.says()[0].id!;
+      t.emit({ type: "chunk", id, pcm: pcm() });
+      t.emit({ type: "done", id, computeMs: 6000, audioMs: 2000 });
+      await tick();
+      t.endAll();
+      await p;
+      expect(t.onSlow).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits at most 4 s for buffered audio, then starts the line", async () => {
+      vi.useFakeTimers();
+      const t = setup();
+      const first = t.sp.speak("Ένα.", athena);
+      await vi.advanceTimersByTimeAsync(0);
+      const id1 = t.says()[0].id!;
+      t.emit({ type: "chunk", id: id1, pcm: pcm() });
+      t.emit({ type: "done", id: id1, computeMs: 360, audioMs: 200 }); // 1.8× real time
+      await vi.advanceTimersByTimeAsync(0);
+      t.endAll();
+      await first;
+      const long = "Η νιτροποίηση γίνεται σε δύο στάδια από αερόβια βακτήρια που χρειάζονται οξυγόνο για να ζήσουν και να πολλαπλασιαστούν στη δεξαμενή.";
+      void t.sp.speak(long, athena);
+      await vi.advanceTimersByTimeAsync(0);
+      const id = t.says()[1].id!;
+      const before = t.sources.length;
+      t.emit({ type: "chunk", id, pcm: chunk() });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(t.sources.length).toBe(before);
+      t.emit({ type: "chunk", id, pcm: chunk() });
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(t.sources.length).toBe(before + 2);
+    });
+
+    it("the first line starts once about a second of audio is ready", async () => {
+      const t = setup();
+      void t.sp.speak("Η νιτροποίηση γίνεται σε δύο στάδια.", athena);
+      await tick();
+      const id = t.says()[0].id!;
+      t.emit({ type: "chunk", id, pcm: chunk(), computeMs: 400 });
+      t.emit({ type: "chunk", id, pcm: chunk(), computeMs: 600 });
+      await tick();
+      expect(t.sources).toHaveLength(0);
+      t.emit({ type: "chunk", id, pcm: chunk(), computeMs: 800 });
+      await tick();
+      expect(t.sources).toHaveLength(3);
+      expect(t.onSlow).not.toHaveBeenCalled();
+    });
+
+    it("warm resolves when the worker is ready, when it fails, or after 20 s", async () => {
+      const a = setup();
+      let ready = false;
+      void a.sp.warm.then(() => (ready = true));
+      await tick();
+      expect(ready).toBe(false);
+      a.emit({ type: "ready", backend: "wasm" });
+      await tick();
+      expect(ready).toBe(true);
+
+      const b = setup();
+      b.emit({ type: "error", message: "no wasm" });
+      await b.sp.warm;
+
+      vi.useFakeTimers();
+      const c = setup();
+      let late = false;
+      void c.sp.warm.then(() => (late = true));
+      await vi.advanceTimersByTimeAsync(19_900);
+      expect(late).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(late).toBe(true);
+    });
   });
 });

@@ -1,9 +1,19 @@
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { statSync } from "node:fs";
+
+const ortBytes = (file: string) => statSync(`node_modules/onnxruntime-web/dist/${file}`).size;
 
 export default defineConfig({
   base: "/mystudyboard/",
+  // sizes of the ONNX Runtime wasm builds, shown as part of the voice download (src/voice/ortWasm.ts)
+  define: {
+    __ORT_WASM_BYTES__: JSON.stringify({
+      wasm: ortBytes("ort-wasm-simd-threaded.wasm"),
+      asyncify: ortBytes("ort-wasm-simd-threaded.asyncify.wasm"),
+    }),
+  },
   build: {
     rollupOptions: { input: { main: "index.html", voiceTest: "voice-test.html" } },
   },

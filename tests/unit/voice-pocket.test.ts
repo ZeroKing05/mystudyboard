@@ -85,4 +85,13 @@ describe("createPocketSynth", () => {
   it("gives empty audio for empty text", async () => {
     expect((await synth.synthesize("  ", "athina")).pcm.length).toBe(0);
   });
+
+  it("keeps working after the caller empties the file map, so the raw model bytes can be freed", async () => {
+    const mine = new Map(files);
+    const own = await createPocketSynth({ ort: counted, manifest, files: mine, temperature: 0 });
+    mine.clear();
+    const r = await own.synthesize("Γεια σου.", "nikos");
+    expect(r.pcm.length).toBeGreaterThan(0);
+    own.dispose();
+  }, 60_000);
 });

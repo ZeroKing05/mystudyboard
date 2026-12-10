@@ -1,18 +1,20 @@
 import { useEffect, useState } from "preact/hooks";
 import { packStore } from "../../voice/appSpeaker";
+import { engineFiles } from "../../voice/ortWasm";
 import type { PackStatus } from "../../voice/pack";
 import { S } from "../strings";
 
 const LATER_KEY = "msb-voices-later";
 const base = import.meta.env.BASE_URL;
 
-/** Download size in MB from the published manifest (≈160 if it can't be read). */
+/** Download size in MB from the published manifest and the speech engine (≈190 if it can't be read). */
 function usePackMb(): number {
-  const [mb, setMb] = useState(160);
+  const [mb, setMb] = useState(190);
   useEffect(() => {
     fetch(`${base}voices/manifest.json`)
       .then((r) => r.json())
-      .then((m: { totalBytes: number }) => setMb(Math.round(m.totalBytes / 1e6)))
+      // the pack plus the speech engine it runs on: everything the tap downloads
+      .then((m: { totalBytes: number }) => setMb(Math.round((m.totalBytes + engineFiles().reduce((a, f) => a + f.bytes, 0)) / 1e6)))
       .catch(() => {});
   }, []);
   return mb;

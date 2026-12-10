@@ -109,6 +109,8 @@ export async function createPocketSynth(opts: PocketOptions): Promise<PocketSynt
   const sessions = await Promise.all(GRAPHS.map((g) => ort.InferenceSession.create(file(`${g}.onnx`), opts.sessionOptions)));
   const [textCond, latentIn, lm, flow, mimi] = sessions;
   const tok: Tokenizer = createTokenizer(JSON.parse(new TextDecoder().decode(file("tokenizer.json"))) as TokenizerJson);
+  // keep only the small voice states: the caller can then drop the raw model bytes (≈130 MB) it handed in
+  const states = new Map(m.voices.map((v) => [v.file, files.get(v.file)]));
   const voices = new Map<string, Float32Array[]>();
 
   const f32 = (data: Float32Array, dims: number[]) => new ort.Tensor("float32", data, dims);
@@ -121,7 +123,9 @@ export async function createPocketSynth(opts: PocketOptions): Promise<PocketSynt
     if (cached) return cached;
     const v = m.voices.find((x) => x.id === id);
     if (!v) throw new Error(`unknown voice ${id}`);
-    const all = halfToFloat(file(v.file));
+    const bytes = states.get(v.file);
+    if (!bytes) throw new Error(`voice pack file missing: ${v.file}`);
+    const all = halfToFloat(bytes);
     const perLayer = 2 * v.frames * KV_HEADS * HEAD_DIM;
     const past = Array.from({ length: m.layers }, (_, i) => all.slice(i * perLayer, (i + 1) * perLayer));
     voices.set(id, past);

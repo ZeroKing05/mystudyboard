@@ -22,11 +22,11 @@ async function mockPack(page: Page) {
   return asked;
 }
 
-async function startLesson(page: Page) {
+async function startLesson(page: Page, query = "?speed=fast") {
   await seedKey(page);
   await mockGemini(page);
   const asked = await mockPack(page);
-  await page.goto("./?speed=fast");
+  await page.goto(`./${query}`);
   await page.locator("[data-testid=tutor-card]").nth(2).click();
   await page.locator("input[type=file]").setInputFiles(LECTURE);
   await page.getByRole("button", { name: "Έναρξη μαθήματος" }).click();
@@ -38,7 +38,8 @@ const card = (page: Page) => page.locator("[data-testid=voice-card]");
 
 test("the first lesson offers the natural voices; nothing downloads until the tap", async ({ page }) => {
   const asked = await startLesson(page);
-  await expect(card(page)).toContainText("Κατέβασε τις φυσικές φωνές (≈159 MB, μία φορά). Καλύτερα με Wi-Fi.");
+  // the pack (158.9 MB) plus the speech engine (14.8 MB; with WebGPU also its own build, 28.7 MB)
+  await expect(card(page)).toContainText(/Κατέβασε τις φυσικές φωνές \(≈(174|202) MB, μία φορά\)\. Καλύτερα με Wi-Fi\./);
   expect(asked.filter((n) => n !== "manifest.json")).toEqual([]);
   await card(page).getByRole("button", { name: "Κατέβασμα φωνών" }).click();
   await expect(card(page)).toHaveCount(0);
@@ -65,4 +66,30 @@ test("«Όχι τώρα» keeps the device voice, the lesson plays, and the card
   await page.getByRole("button", { name: "Έναρξη μαθήματος" }).click();
   await expect(page.locator("[data-testid=board]")).toContainText("Απομάκρυνση Αζώτου");
   await expect(card(page)).toHaveCount(0);
+});
+
+test("after the download the voice worker starts; a pack it can't load leaves the device voice speaking", async ({ page }) => {
+  const engine: string[] = [];
+  page.on("request", (r) => void (r.url().endsWith(".wasm") && engine.push(r.url())));
+  const workers: string[] = [];
+  page.on("worker", (w) => void workers.push(w.url()));
+  await startLesson(page, ""); // normal speed: the natural voice is off in fast test mode
+  await expect(card(page)).toBeVisible();
+  expect(engine).toEqual([]);
+  await card(page).getByRole("button", { name: "Κατέβασμα φωνών" }).click();
+  await expect(card(page)).toHaveCount(0, { timeout: 30_000 });
+  expect(engine.length).toBeGreaterThanOrEqual(1);
+  const downloaded = engine.length;
+  await expect.poll(() => workers.some((u) => u.includes("worker"))).toBe(true);
+  await expect(page.locator("[data-testid=board]")).toContainText("Απομάκρυνση Αζώτου", { timeout: 30_000 });
+
+  // a new lesson with the (unloadable) pack already on the device: the lesson still starts and speaks
+  await page.goto("./");
+  await page.locator("[data-testid=tutor-card]").nth(0).click();
+  await page.locator("input[type=file]").setInputFiles(LECTURE);
+  await page.getByRole("button", { name: "Έναρξη μαθήματος" }).click();
+  await expect(page.locator("[data-testid=board]")).toContainText("Απομάκρυνση Αζώτου", { timeout: 30_000 });
+  // the lesson first waits for the worker to try the models (here it fails on the fake pack)
+  await expect(page.locator("[data-testid=subtitle]")).not.toBeEmpty({ timeout: 30_000 });
+  expect(engine).toHaveLength(downloaded); // the worker read the engine from the voice cache
 });

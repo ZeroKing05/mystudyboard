@@ -112,4 +112,48 @@ describe("voice pack store", () => {
     expect(stores.has(PACK_CACHE)).toBe(false);
     expect(await store.status()).toBe("none");
   });
+
+  it("two downloads started together share one: every file is fetched once and both see progress", async () => {
+    const { bodies, manifest } = await fixture();
+    const { caches } = fakeCaches();
+    const { f, asked } = fakeFetch(bodies, manifest);
+    const store = createPackStore(caches, f, BASE);
+    const seenA: number[] = [];
+    const seenB: number[] = [];
+    await Promise.all([store.download((d) => seenA.push(d)), store.download((d) => seenB.push(d))]);
+    expect(asked.filter((u) => u.endsWith("a.onnx"))).toHaveLength(1);
+    expect(seenA.at(-1)).toBe(manifest.totalBytes);
+    expect(seenB.at(-1)).toBe(manifest.totalBytes);
+    expect(await store.status()).toBe("ready");
+  });
+
+  it("the speech engine is part of the download: counted in the total and needed before the pack is ready", async () => {
+    const { bodies, manifest } = await fixture();
+    const { caches, stores } = fakeCaches();
+    const engine = enc.encode("wasm engine bytes");
+    const ENGINE = "/mystudyboard/assets/ort-engine.wasm";
+    const { f } = fakeFetch(bodies, manifest);
+    const fetchAll = async (url: string) => (url === ENGINE ? new Response(engine as BodyInit) : f(url));
+    const store = createPackStore(caches, fetchAll, BASE, [{ url: ENGINE, bytes: engine.length }]);
+    const totals: number[] = [];
+    await store.download((_d, total) => totals.push(total));
+    expect(totals.at(-1)).toBe(manifest.totalBytes + engine.length);
+    expect(await store.status()).toBe("ready");
+    expect(await (await caches.open(PACK_CACHE)).match(ENGINE)).toBeTruthy();
+    await (await caches.open(PACK_CACHE)).delete(ENGINE);
+    expect(await store.status()).toBe("partial");
+    expect(stores.size).toBe(1);
+  });
+
+  it("does not keep a speech engine of the wrong size", async () => {
+    const { bodies, manifest } = await fixture();
+    const { caches } = fakeCaches();
+    const ENGINE = "/mystudyboard/assets/ort-engine.wasm";
+    const { f } = fakeFetch(bodies, manifest);
+    const fetchAll = async (url: string) => (url === ENGINE ? new Response("cut") : f(url));
+    const store = createPackStore(caches, fetchAll, BASE, [{ url: ENGINE, bytes: 1000 }]);
+    await expect(store.download(() => {})).rejects.toThrow("Ένα αρχείο φωνής δεν κατέβηκε σωστά");
+    expect(await (await caches.open(PACK_CACHE)).match(ENGINE)).toBeFalsy();
+    expect(await store.status()).not.toBe("ready");
+  });
 });

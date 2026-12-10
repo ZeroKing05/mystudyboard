@@ -6,9 +6,11 @@ import { tutorById } from "../../src/data/tutors";
 
 const athena = tutorById("athena");
 
-function recorder(name: string, log: string[]) {
+function recorder(name: string, log: string[], warm: Promise<void> = Promise.resolve()) {
   const sp: NeuralSpeaker = {
     muted: false,
+    warm,
+    dispose() { log.push(`${name}:dispose`); },
     async speak(text) { log.push(`${name}:${text}`); },
     prepare(text) { log.push(`${name}:prepare:${text}`); },
     stop() { log.push(`${name}:stop`); },
@@ -18,12 +20,12 @@ function recorder(name: string, log: string[]) {
   return sp;
 }
 
-function setup(opts: { ready?: boolean; enabled?: boolean } = {}) {
+function setup(opts: { ready?: boolean; enabled?: boolean; warm?: Promise<void> } = {}) {
   const log: string[] = [];
   const pack = { ready: opts.ready ?? true };
   const device: Speaker = recorder("device", log);
   let slowHook: () => void = () => {};
-  const neural = recorder("neural", log);
+  const neural = recorder("neural", log, opts.warm);
   const makeNeural = vi.fn((_fallback: Speaker, onSlow: () => void) => ((slowHook = onSlow), neural));
   const onSlow = vi.fn();
   const session = { slow: false };
@@ -97,5 +99,28 @@ describe("app speaker", () => {
     t.sp.stop();
     await tick();
     expect(t.log).toEqual(["neural:pause", "neural:resume", "neural:stop"]);
+  });
+
+  it("is ready only once the natural voice has loaded its models", async () => {
+    let warmed!: () => void;
+    const t = setup({ warm: new Promise<void>((r) => (warmed = r)) });
+    let ready = false;
+    void t.sp.ready.then(() => (ready = true));
+    await tick();
+    expect(ready).toBe(false);
+    warmed();
+    await tick();
+    expect(ready).toBe(true);
+  });
+
+  it("dispose lets go of the natural voice for good, and a later refresh brings nothing back", async () => {
+    const t = setup();
+    await t.sp.ready;
+    t.sp.dispose();
+    expect(t.log).toContain("neural:dispose");
+    await t.sp.refresh();
+    expect(t.makeNeural).toHaveBeenCalledTimes(1);
+    await t.sp.speak("Γεια.", athena);
+    expect(t.log.at(-1)).toBe("device:Γεια.");
   });
 });

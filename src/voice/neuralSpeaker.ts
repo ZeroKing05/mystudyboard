@@ -15,7 +15,8 @@ export type WorkerIn =
 
 export type WorkerOut =
   | { type: "ready"; backend: Backend }
-  | { type: "chunk"; id: number; pcm: Float32Array }
+  /** `computeMs`: time spent on this line so far, when the worker measures it. */
+  | { type: "chunk"; id: number; pcm: Float32Array; computeMs?: number }
   | { type: "done"; id: number; computeMs: number; audioMs: number }
   | { type: "error"; id?: number; message: string };
 
@@ -45,11 +46,26 @@ export interface AudioContextLike {
 export const SLOW_RATIO = 1.15;
 /** Lines measured before deciding. */
 const LINES_TO_JUDGE = 3;
+/** Far slower than real time: switch at once, without waiting for three lines. */
+const FAST_FAIL_RATIO = 2;
+/** Chunks (of 0.32 s) a line needs before its own speed is trusted, and before the very first line starts. */
+const JUDGE_CHUNKS = 3;
+/** A line done on its own counts for the fast switch only from this much audio (short lines carry start-up time). */
+const FAST_FAIL_MIN_AUDIO_MS = 1500;
+/** No word from the worker for this long: the line goes to the device voice. */
+const STALL_MS = 8000;
+/** Longest wait for buffered audio before a line starts anyway. */
+const MAX_WAIT_MS = 4000;
+/** Longest wait for the models to load before the lesson starts anyway. */
+const WARM_MS = 20_000;
 
 interface Line {
   id: number;
   key: string;
   chunks: Float32Array[];
+  samples: number;
+  /** Worker time spent on this line so far (0 when the worker doesn't say). */
+  computeMs: number;
   done: boolean;
   failed: boolean;
   wake?: () => void;
@@ -64,7 +80,13 @@ export interface NeuralSpeakerOptions {
   sampleRate?: number;
 }
 
-export type NeuralSpeaker = Speaker & { prepare(text: string, tutor: Tutor): void };
+export type NeuralSpeaker = Speaker & {
+  prepare(text: string, tutor: Tutor): void;
+  /** Resolves when the models are loaded, when loading failed, or after 20 s, whichever comes first. */
+  warm: Promise<void>;
+  /** Set by the owner to let go of the worker for good. */
+  dispose?(): void;
+};
 
 /** Line ids are unique across speakers that share one worker, so a late message never reaches a new line. */
 let nextId = 1;
@@ -105,36 +127,55 @@ export function createNeuralSpeaker(opts: NeuralSpeakerOptions): NeuralSpeaker {
     const key = keyOf(text, tutor);
     const have = lines.get(key);
     if (have) return have;
-    const line: Line = { id: nextId++, key, chunks: [], done: false, failed: false };
+    const line: Line = { id: nextId++, key, chunks: [], samples: 0, computeMs: 0, done: false, failed: false };
     lines.set(key, line);
     byId.set(line.id, line);
     worker.postMessage({ type: "say", id: line.id, text, voice: tutor.voice.neural });
     return line;
   }
 
+  function markSlow() {
+    if (slow) return;
+    slow = true;
+    opts.onSlow();
+  }
+
+  /** This line's own compute time over audio time, once it has enough chunks to tell. */
+  function liveRatio(line: Line): number {
+    if (line.chunks.length < JUDGE_CHUNKS || !line.computeMs || !line.samples) return 0;
+    return line.computeMs / ((line.samples / rate) * 1000);
+  }
+
   function judge(computeMs: number, audioMs: number) {
+    if (audioMs >= FAST_FAIL_MIN_AUDIO_MS && computeMs / audioMs > FAST_FAIL_RATIO) return markSlow();
     if (slow || judged.length >= LINES_TO_JUDGE) return;
     judged.push({ computeMs, audioMs });
     if (judged.length < LINES_TO_JUDGE) return;
     const compute = judged.reduce((a, j) => a + j.computeMs, 0);
     const heard = judged.reduce((a, j) => a + j.audioMs, 0);
-    if (heard > 0 && compute / heard > SLOW_RATIO) {
-      slow = true;
-      opts.onSlow();
-    }
+    if (heard > 0 && compute / heard > SLOW_RATIO) markSlow();
   }
 
+  let warmed!: () => void;
+  const warm = new Promise<void>((resolve) => (warmed = resolve));
+  setTimeout(() => warmed(), WARM_MS);
+
   worker.onmessage = ({ data }) => {
-    if (data.type === "ready") return;
+    if (data.type === "ready") return warmed();
     if (data.type === "error" && data.id === undefined) {
       broken = true;
+      warmed();
       cancelAll();
       return;
     }
     const line = byId.get(data.id!);
     if (!line) return;
-    if (data.type === "chunk") line.chunks.push(data.pcm);
-    else if (data.type === "done") {
+    if (data.type === "chunk") {
+      line.chunks.push(data.pcm);
+      line.samples += data.pcm.length;
+      if (data.computeMs !== undefined) line.computeMs = data.computeMs;
+      if (liveRatio(line) > FAST_FAIL_RATIO) markSlow();
+    } else if (data.type === "done") {
       line.done = true;
       measured.computeMs += data.computeMs;
       measured.audioMs += data.audioMs;
@@ -164,23 +205,49 @@ export function createNeuralSpeaker(opts: NeuralSpeakerOptions): NeuralSpeaker {
    * Seconds of audio to hold back before a line starts. Where the device makes audio slower than it plays
    * (ratio r > 1), a line of d seconds needs about (r − 1)·d buffered to play through without gaps.
    */
-  function leadSeconds(text: string): number {
-    const ratio = measured.audioMs ? measured.computeMs / measured.audioMs : 0;
+  function leadSeconds(text: string, line: Line): number {
+    const ratio = Math.max(measured.audioMs ? measured.computeMs / measured.audioMs : 0, liveRatio(line));
     return ratio > 1 ? (ratio - 1) * (estimateMs(text, 1) / 1000) * 1.1 : 0;
   }
 
-  async function play(line: Line, text: string): Promise<"played" | "failed" | "stopped"> {
+  /**
+   * Plays a line as its chunks arrive. "handoff": the device turned out too slow before the line started, so the
+   * device voice says it instead. The lesson never waits in silence: a worker that goes quiet for 8 s fails the
+   * line, and a line waiting for buffered audio starts after 4 s at most.
+   */
+  async function play(line: Line, text: string): Promise<"played" | "failed" | "stopped" | "handoff"> {
     const token = stopToken;
-    const lead = leadSeconds(text);
     let next = 0;
     let open = 0;
     let started = false;
+    let waitedEnough = false;
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    let wait: ReturnType<typeof setTimeout> | undefined;
     return new Promise((resolve) => {
+      const finish = (outcome: "played" | "failed" | "stopped" | "handoff") => {
+        clearTimeout(stall);
+        clearTimeout(wait);
+        line.wake = undefined;
+        resolve(outcome);
+      };
+      const watch = () => {
+        clearTimeout(stall);
+        if (line.done || line.failed) return;
+        stall = setTimeout(() => {
+          if (line.done || line.failed) return;
+          worker.postMessage({ type: "cancel", id: line.id });
+          line.failed = true;
+          check();
+        }, STALL_MS);
+      };
       const check = () => {
-        if (token !== stopToken) return resolve("stopped");
+        if (token !== stopToken) return finish("stopped");
         if (!started) {
-          const buffered = line.chunks.reduce((a, c) => a + c.length, 0) / rate;
-          started = line.done || line.failed || buffered >= lead;
+          if (slow && !line.done && !line.failed) return finish("handoff");
+          const enough = measured.audioMs
+            ? line.samples / rate >= leadSeconds(text, line)
+            : line.chunks.length >= JUDGE_CHUNKS;
+          started = line.done || line.failed || (line.chunks.length > 0 && (enough || waitedEnough));
           if (!started) return;
         }
         while (next < line.chunks.length) {
@@ -190,16 +257,25 @@ export function createNeuralSpeaker(opts: NeuralSpeakerOptions): NeuralSpeaker {
             check();
           });
         }
-        if (line.failed) return resolve(next === 0 ? "failed" : "played");
-        if (line.done && open === 0) resolve("played");
+        if (line.failed) return finish(next === 0 ? "failed" : "played");
+        if (line.done && open === 0) finish("played");
       };
-      line.wake = check;
+      line.wake = () => {
+        watch();
+        check();
+      };
+      wait = setTimeout(() => {
+        waitedEnough = true;
+        check();
+      }, MAX_WAIT_MS);
+      watch();
       check();
     });
   }
 
   const speaker: NeuralSpeaker = {
     muted: false,
+    warm,
 
     prepare(text, tutor) {
       if (!text.trim() || useFallback()) return;
@@ -212,7 +288,8 @@ export function createNeuralSpeaker(opts: NeuralSpeakerOptions): NeuralSpeaker {
       const line = request(text, tutor);
       const outcome = await play(line, text);
       forget(line);
-      if (outcome === "failed") await fallback.speak(text, tutor);
+      if (outcome === "handoff") worker.postMessage({ type: "cancel", id: line.id });
+      if (outcome === "failed" || outcome === "handoff") await fallback.speak(text, tutor);
       if (slow) cancelAll();
     },
 

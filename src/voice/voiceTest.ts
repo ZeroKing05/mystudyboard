@@ -1,10 +1,16 @@
 /** voice-test.html: download the pack, measure each backend on this device, and listen to every voice. */
 import { createPackStore } from "./pack";
+import { engineFiles } from "./ortWasm";
 import { TUTORS, type Tutor } from "../data/tutors";
 import { SLOW_RATIO, type Backend, type WorkerIn, type WorkerOut } from "./neuralSpeaker";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const store = createPackStore(caches, (u) => fetch(u), `${import.meta.env.BASE_URL}voices/`);
+const store = createPackStore(
+  caches,
+  (u) => fetch(u),
+  `${import.meta.env.BASE_URL}voices/`,
+  engineFiles(),
+);
 const LINES: [string, string][] = [
   ["athina", "Καλημέρα! Σήμερα θα μάθουμε πώς απομακρύνεται το άζωτο από τα λύματα."],
   ["nikos", "Έχω μια ερώτηση για σένα. Μπορείς να μου πεις τι είναι η νιτροποίηση;"],
@@ -75,7 +81,7 @@ const fmt = (x: number) => x.toFixed(2).replace(".", ",");
 async function refreshPack() {
   const status = await store.status();
   const m = await store.manifest();
-  const mb = Math.round((m?.totalBytes ?? 159e6) / 1e6);
+  const mb = Math.round(((m?.totalBytes ?? 159e6) + engineFiles().reduce((a, f) => a + f.bytes, 0)) / 1e6);
   const btn = $<HTMLButtonElement>("download");
   $("pack").textContent =
     status === "ready" ? "✓ Οι φωνές είναι στη συσκευή." : status === "partial" ? "Οι φωνές κατέβηκαν μισές." : "Οι φωνές δεν έχουν κατέβει ακόμα.";
