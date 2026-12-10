@@ -33,6 +33,16 @@ const HL: Record<string, string> = {
   green: "#CDEFC9",
 };
 
+/** Maps a 0..1 box (fractions of an exported ink image) into board units. */
+export function mapBox(box: [number, number, number, number], region: DOMRect) {
+  return {
+    x0: region.x + box[0] * region.width,
+    y0: region.y + box[1] * region.height,
+    x1: region.x + box[2] * region.width,
+    y1: region.y + box[3] * region.height,
+  };
+}
+
 const prefixFor = (k: WriteKind) => (k === "bullet" ? "• " : k === "result" ? "★ " : "");
 
 /** Resolves `var(--x)` to its computed value (roughjs needs real colours). */
@@ -342,8 +352,36 @@ export function createBoard(svg: SVGSVGElement, scroller: HTMLElement): BoardVie
 
     knownIds: () => new Set(byId.keys()),
 
-    drawCorrection() {
-      /* implemented in Task 9 */
+    drawCorrection(c, region) {
+      const red = "#D9453F";
+      const green = "#2E8B57";
+      const opts = { stroke: red, strokeWidth: 2.6, roughness: 1.3 };
+      const g = el("g", { class: "correction" });
+      for (const m of c.marks) {
+        const b = mapBox(m.box, region);
+        const w = Math.max(8, b.x1 - b.x0);
+        const h = Math.max(8, b.y1 - b.y0);
+        if (m.kind === "circle") g.append(rc.ellipse(b.x0 + w / 2, b.y0 + h / 2, w + 18, h + 14, opts));
+        if (m.kind === "strike") g.append(rc.line(b.x0, b.y1, b.x1, b.y0, opts));
+        if (m.kind === "write" && m.text) {
+          const size = 24;
+          const tw = measureText(m.text, "text", { font: "'Playpen Sans', cursive", weight: 600, color: green });
+          const fitsRight = b.x1 + 14 + tw <= BOARD_WIDTH - 20;
+          const t = el("text", {
+            x: fitsRight ? b.x1 + 14 : b.x0,
+            y: fitsRight ? b.y0 + Math.min(h, size * 1.2) : b.y1 + size + 6,
+            "font-size": size,
+            "font-weight": 600,
+          });
+          t.style.fontFamily = "'Playpen Sans', cursive";
+          t.style.fill = green;
+          t.textContent = m.text;
+          g.append(t);
+          growTo(fitsRight ? b.y1 : b.y1 + size * 2);
+        }
+      }
+      corr.append(g);
+      void drawStrokes(g, MARK_MS * 1.5 * speed);
     },
 
     clear() {
