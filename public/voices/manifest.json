@@ -1,0 +1,224 @@
+{
+ "version": "pocket-greek-int8-v1",
+ "sampleRate": 24000,
+ "frameSamples": 1920,
+ "latentDim": 32,
+ "eosThreshold": -4.0,
+ "minFramesBeforeEos": 6,
+ "mimiStepsPerLatent": 16,
+ "tokensPerSecond": 3.0,
+ "genSecondsPadding": 2.0,
+ "frameRate": 12.5,
+ "layers": 6,
+ "stateDtype": "float16",
+ "mimiState": [
+  {
+   "name": "state_0",
+   "shape": [
+    1,
+    512,
+    16
+   ]
+  },
+  {
+   "name": "state_1",
+   "shape": [
+    1,
+    512,
+    6
+   ]
+  },
+  {
+   "name": "state_2",
+   "shape": [
+    1,
+    256,
+    6
+   ]
+  },
+  {
+   "name": "state_3",
+   "shape": [
+    1,
+    256,
+    2
+   ]
+  },
+  {
+   "name": "state_4",
+   "shape": [
+    1,
+    128,
+    5
+   ]
+  },
+  {
+   "name": "state_5",
+   "shape": [
+    1,
+    128,
+    2
+   ]
+  },
+  {
+   "name": "state_6",
+   "shape": [
+    1,
+    64,
+    4
+   ]
+  },
+  {
+   "name": "state_7",
+   "shape": [
+    1,
+    64,
+    2
+   ]
+  },
+  {
+   "name": "state_8",
+   "shape": [
+    1,
+    64,
+    2
+   ]
+  },
+  {
+   "name": "state_9",
+   "shape": [
+    2,
+    1,
+    0,
+    8,
+    64
+   ]
+  },
+  {
+   "name": "state_10",
+   "shape": [
+    2,
+    1,
+    0,
+    8,
+    64
+   ]
+  }
+ ],
+ "files": [
+  {
+   "name": "flow_lm_main.onnx",
+   "bytes": 75809402,
+   "sha256": "c1ac7762e67098a4eb6f9248bd0bb31f4f498c7cc7c41ffc9928ee29031276b9"
+  },
+  {
+   "name": "flow_net.onnx",
+   "bytes": 9952981,
+   "sha256": "7ad8080b2b7a524b151e27704121f4983622b656f86f44f7e35c3f4c5d18c20b"
+  },
+  {
+   "name": "latent_input.onnx",
+   "bytes": 131537,
+   "sha256": "bc76e544854c1fc25169b2c5161f2c087c8f66da3396c7845a248b3a7f4681ce"
+  },
+  {
+   "name": "mimi_decoder.onnx",
+   "bytes": 41286822,
+   "sha256": "c42e84ae52eb2e1614c5c9c53b35ac61160ee1e5abbff556699c77c25052ebdd"
+  },
+  {
+   "name": "states/athina.bin",
+   "bytes": 3465216,
+   "sha256": "123a01219f4725748d96754f18c64ba6060f3303bc058c8b97b3645ebfb5f652"
+  },
+  {
+   "name": "states/eleni.bin",
+   "bytes": 4546560,
+   "sha256": "8d95c29a3b701467ab381c156c4c28ed16d81f962c95675124622948aa703a98"
+  },
+  {
+   "name": "states/fleurs_f1.bin",
+   "bytes": 4276224,
+   "sha256": "46390690c332ac904d40fb8be7c7cc77417cb083a9d0bda5ef313e047185c19f"
+  },
+  {
+   "name": "states/fleurs_f2.bin",
+   "bytes": 3121152,
+   "sha256": "b0b9f6b5b8f2398c0e50fc728898ba261003acf3ea98c50bc98387c39c8dda35"
+  },
+  {
+   "name": "states/katerina.bin",
+   "bytes": 3121152,
+   "sha256": "c57713edde7a3d0bb184aff582ae7e5d7b1405b0436f0983ab2b163c42c1a38b"
+  },
+  {
+   "name": "states/nikos.bin",
+   "bytes": 4374528,
+   "sha256": "56b9b9fa46eb25361f7f29d33206540d13ac941866e135b9481bf27412071de5"
+  },
+  {
+   "name": "states/sophia.bin",
+   "bytes": 4571136,
+   "sha256": "1e3c576a529b09dc801fa2fc2f12c16a08e7ef5acc09f62b498cec6c3414a815"
+  },
+  {
+   "name": "text_conditioner.onnx",
+   "bytes": 4097512,
+   "sha256": "3ef5a12eb9b81bbd879cc05bad303b01f6a6f428b9f9b43be27a89332e9b4c42"
+  },
+  {
+   "name": "tokenizer.json",
+   "bytes": 137580,
+   "sha256": "94a0a09ea31268d432065f3362cde3e90d0dc673890c4d1a7b366e5839f771a6"
+  }
+ ],
+ "totalBytes": 158891802,
+ "voices": [
+  {
+   "id": "eleni",
+   "file": "states/eleni.bin",
+   "frames": 185,
+   "source": "hf://myned-ai/pocket-tts-greek/voices/eleni.wav"
+  },
+  {
+   "id": "athina",
+   "file": "states/athina.bin",
+   "frames": 141,
+   "source": "hf://myned-ai/pocket-tts-greek/voices/athina.wav"
+  },
+  {
+   "id": "katerina",
+   "file": "states/katerina.bin",
+   "frames": 127,
+   "source": "hf://myned-ai/pocket-tts-greek/voices/katerina.wav"
+  },
+  {
+   "id": "sophia",
+   "file": "states/sophia.bin",
+   "frames": 186,
+   "source": "hf://myned-ai/pocket-tts-greek/voices/sophia.wav"
+  },
+  {
+   "id": "nikos",
+   "file": "states/nikos.bin",
+   "frames": 178,
+   "source": "hf://myned-ai/pocket-tts-greek/voices/nikos.wav"
+  },
+  {
+   "id": "fleurs_f1",
+   "file": "states/fleurs_f1.bin",
+   "frames": 174,
+   "source": "fleurs-test-12742747956724181801.wav"
+  },
+  {
+   "id": "fleurs_f2",
+   "file": "states/fleurs_f2.bin",
+   "frames": 127,
+   "source": "fleurs-test-17130699631335244890.wav"
+  }
+ ],
+ "source": {
+  "pack": "MaTsaou/pocket-tts-greek-onnx@57b5be221c9b5ecf498ceac722522526ced82619",
+  "model": "myned-ai/pocket-tts-greek"
+ }
+}

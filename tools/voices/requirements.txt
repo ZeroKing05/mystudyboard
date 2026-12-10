@@ -1,0 +1,10 @@
+# Offline voice-pack builder only (not used by the app). CPU torch:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+pocket-tts==4.0.1
+onnxruntime
+onnx
+sentencepiece
+safetensors
+numpy
+scipy
+faster-whisper

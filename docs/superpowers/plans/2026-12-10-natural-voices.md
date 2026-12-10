@@ -288,10 +288,14 @@ onnxruntime-node).
 - Test: `tests/unit/schema.test.ts`, `tests/unit/tutorAi.test.ts`
 
 **Interfaces:** Produces `cleanWolfieSay(s: string): string`. It removes every `γουφ`/`woof`/`γαβ` token in any
-case and spelling, and collapses immediately repeated words or 2–3-word phrases.
+case and spelling, and collapses immediately repeated words or 2–3-word phrases. If the cleaned text's first
+sentence is a question (it ends in `;`/`?` before any `.`/`!`), it prepends the opener «Έχω μια ερώτηση για σένα.»
+(Pocket TTS slurs short lines that open on «Μπορείς…»/«Μου λες…»; with an opener sentence 18/18 ASR checks pass).
 
 - [ ] **Step 1:** Tests:
-  - `cleanWolfieSay("Γουφ γουφ! Πες μου, πες μου τι είναι;")` is «Πες μου τι είναι;».
+  - `cleanWolfieSay("Γουφ γουφ! Πες μου, πες μου τι είναι;")` is «Έχω μια ερώτηση για σένα. Πες μου τι είναι;».
+  - `cleanWolfieSay("Τέλεια! Μπορείς να μου πεις τι είναι;")` is unchanged.
+  - The Wolfie prompt asks for one short friendly sentence before the question.
   - The Wolfie prompts contain «Μπορείς να μου πεις» and «μην επαναλαμβάνεις λέξεις», and do not contain «Γουφ».
   - `wolfieQuestions` output goes through `cleanWolfieSay`.
 - [ ] **Step 2:** Run it. Expected: FAIL.
