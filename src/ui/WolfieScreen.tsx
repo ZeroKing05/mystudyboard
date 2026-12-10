@@ -7,6 +7,7 @@ import type { Lesson } from "../lesson/types";
 import { createWolfieSession, type WolfieSession } from "../lesson/wolfie";
 import { ChatPanel, type ChatMessage } from "./components/ChatPanel";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { FullscreenButton } from "./components/FullscreenButton";
 import { QuestionBox } from "./components/QuestionBox";
 import { Toolbar } from "./components/Toolbar";
 import { checkInk, useSurface } from "./LessonScreen";
@@ -82,6 +83,7 @@ export function WolfieScreen(props: { lessonId: string; onHome: () => void }) {
         <span class="wolfie-badge">🐾</span>
         <h1 class="lesson-title-bar">{TITLE}</h1>
         <span class="lesson-meta">{lesson?.title ?? ""}</span>
+        <FullscreenButton />
       </header>
       <div class="lesson-body chat-open">
         <Toolbar tool={tool} onTool={setTool} onUndo={() => surface.current?.ink.undo()} onCheck={onCheck} checking={checking} />

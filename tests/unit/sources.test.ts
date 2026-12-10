@@ -45,6 +45,16 @@ describe("filesToParts", () => {
     expect(t.text.startsWith("Αρχείο: huge.pdf\n")).toBe(true);
   });
 
+  it("counts the base64 size against the limit: a 15 MB PDF (≈20 MB encoded) goes as text", async () => {
+    const seen: string[] = [];
+    const parts = await filesToParts([bigFile("slides.pdf", 15 * 1024 * 1024)], async (b) => {
+      seen.push(String(b.length));
+      return "Νιτροποίηση ".repeat(50);
+    });
+    expect(seen).toEqual([String(15 * 1024 * 1024)]);
+    expect((parts[0] as { text: string }).text).toContain("Αρχείο: slides.pdf");
+  });
+
   it("throws too_large with the scanned-PDF message when an over-limit file has no text", async () => {
     try {
       await filesToParts([bigFile("scan.pdf", INLINE_LIMIT_BYTES + 1)], async () => "   ");

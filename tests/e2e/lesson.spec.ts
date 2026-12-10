@@ -96,3 +96,11 @@ test("screenshot of the lesson board at 1280x800", async ({ page }) => {
   await page.waitForTimeout(600);
   await page.screenshot({ path: "test-results/lesson-landscape.png" });
 });
+
+test("the ⛶ button puts the lesson in full screen and back (a tab cannot do it on its own after a slow start)", async ({ page }) => {
+  await startLesson(page);
+  await page.getByRole("button", { name: "Πλήρης οθόνη" }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.getByRole("button", { name: "Έξοδος από πλήρη οθόνη" }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+});

@@ -1,7 +1,11 @@
 import { GeminiError, type Part } from "../ai/gemini";
 
-/** Total bytes we send inline in one request (Gemini's inline request limit is ~20 MB). */
+/**
+ * Budget for inline PDF data in one request, measured as base64 (what is actually sent).
+ * Gemini's whole request must stay under ~20 MB; base64 makes a file a third larger.
+ */
 export const INLINE_LIMIT_BYTES = 18 * 1024 * 1024;
+const encodedSize = (n: number) => 4 * Math.ceil(n / 3);
 const MIN_TEXT_CHARS = 200;
 const SCANNED_TOO_LARGE = "Το PDF φαίνεται σκαναρισμένο και είναι πολύ μεγάλο. Δοκίμασε μικρότερο αρχείο.";
 
@@ -49,11 +53,11 @@ export async function filesToParts(
 ): Promise<Part[]> {
   if (!files.length) throw new Error("no files");
   const asText = new Set<SourceFile>();
-  let inlineTotal = files.reduce((n, f) => n + f.bytes.length, 0);
+  let inlineTotal = files.reduce((n, f) => n + encodedSize(f.bytes.length), 0);
   for (const f of [...files].sort((a, b) => b.bytes.length - a.bytes.length)) {
     if (inlineTotal <= INLINE_LIMIT_BYTES) break;
     asText.add(f);
-    inlineTotal -= f.bytes.length;
+    inlineTotal -= encodedSize(f.bytes.length);
   }
   const parts: Part[] = [];
   for (const f of files) {

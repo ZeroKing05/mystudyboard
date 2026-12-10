@@ -67,6 +67,8 @@ export const S = {
   noPdf: "Διάλεξε πρώτα τουλάχιστον ένα αρχείο PDF.",
   // lesson
   pause: "Παύση",
+  fullscreen: "Πλήρης οθόνη",
+  exitFullscreen: "Έξοδος από πλήρη οθόνη",
   play: "Συνέχεια",
   sectionShort: (i: number, n: number) => `Ενότητα ${i}/${n}`,
   requests: (n: number) => `AI: ${n} αιτήματα`,

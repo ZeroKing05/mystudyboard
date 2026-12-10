@@ -11,6 +11,7 @@ import { makeAi } from "../services";
 import { createSpeaker, getSpeedFactor, type Speaker } from "../speech/speech";
 import { ChatPanel, type ChatMessage } from "./components/ChatPanel";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { FullscreenButton } from "./components/FullscreenButton";
 import { ItemMenu } from "./components/ItemMenu";
 import { QuestionBox } from "./components/QuestionBox";
 import { mmss, Timeline } from "./components/Timeline";
@@ -262,6 +263,7 @@ export function LessonScreen(props: { lessonId: string; onHome: () => void; onWo
           <span class="hint">{S.requests(lesson?.requests ?? 0)}</span>
         </span>
         <img class="top-avatar" src={tutor.portrait} alt={tutor.name} />
+        <FullscreenButton />
         <button class={`icon-btn${chatOpen ? " active" : ""}`} aria-label={S.chat} title={S.chat} onClick={() => setChatOpen((o) => !o)}>
           💬
         </button>
