@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"say": "Πάμε στο πρώτο στάδιο, τη νιτροποίηση.", "board": [
+      {"kind": "label", "id": "n", "text": "Νιτροποίηση"},
+      {"kind": "formula", "id": "c1", "text": "NH₄⁺ → NO₂⁻ → NO₃⁻", "place": "right"},
+      {"kind": "arrow", "from": "n", "to": "c1"}
+    ]},
+    {"say": "Χρειάζεται οξυγόνο, άρα γίνεται σε αερόβιες συνθήκες.", "board": [
+      {"kind": "bullet", "id": "b1", "text": "Αερόβιες συνθήκες (O₂)", "indent": 1},
+      {"kind": "bullet", "id": "b2", "text": "Nitrosomonas, Nitrobacter", "indent": 1},
+      {"kind": "brace", "targets": ["b1", "b2"]}
+    ]}
+  ],
+  "checkQuestion": {"question": "Σε τι συνθήκες γίνεται η νιτροποίηση;", "expected": "Σε αερόβιες συνθήκες, με οξυγόνο."}
+}
