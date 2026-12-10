@@ -232,3 +232,40 @@ describe("Greek alphabet only", () => {
     );
   });
 });
+
+describe("review fixes: English and French are not Greeklish", () => {
+  it.each([
+    "Ammonia is converted to nitrite by bacteria",
+    "I like to go to school every day",
+    "Je viens de Paris et j'aime la chimie",
+    "To nitrogen cycle",
+    "The den of the ego is in the ton of tin",
+    "Denitrification is the reduction of nitrate to nitrogen gas",
+  ])("%s", (line) => {
+    expect(isGreeklish(line)).toBe(false);
+  });
+
+  it.each(["ti einai i nitropoiisi", "Kalimera, to mathima simera einai gia to azoto", "pws ginetai afto?"])(
+    "still catches %s",
+    (line) => {
+      expect(isGreeklish(line)).toBe(true);
+    },
+  );
+});
+
+describe("review fixes: Wolfie keeps sentence ends and Greek doubled phrases", () => {
+  it("does not merge a word repeated across a sentence end", () => {
+    expect(cleanWolfieSay("Μίλησες για το άζωτο. Άζωτο είναι το N₂.")).toBe("Μίλησες για το άζωτο. Άζωτο είναι το N₂.");
+  });
+
+  it.each(["Σιγά σιγά η αμμωνία γίνεται νιτρώδη.", "Λίγο λίγο μαθαίνεις.", "Τα βακτήρια δουλεύουν ένα ένα."])(
+    "keeps «%s»",
+    (line) => {
+      expect(cleanWolfieSay(line)).toBe(line);
+    },
+  );
+
+  it("still collapses a real doubled word", () => {
+    expect(cleanWolfieSay("Μπράβο μπράβο, το είπες σωστά σωστά.")).toBe("Μπράβο, το είπες σωστά.");
+  });
+});

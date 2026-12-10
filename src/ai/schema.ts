@@ -241,6 +241,11 @@ const isBark = (w: string) => {
   return parts.length > 0 && parts.every((p) => /^(γουφ|woof|wouf|wuf|γαβ)+$/.test(p));
 };
 const endPunct = (w: string) => w.match(/[.!;?;…]+$/)?.[0] ?? "";
+/**
+ * Greek words doubled on purpose, where the doubling changes the meaning («σιγά σιγά» is "gradually", «ένα ένα»
+ * "one at a time", «ίσα ίσα» "on the contrary"). Plain emphasis like «πολύ πολύ» is still collapsed.
+ */
+const DOUBLED_ON_PURPOSE = new Set("σιγα λιγο ενα ενας μια μια δυο τρια βημα κομματι τωρα μολις ισα".split(" "));
 const trailing = (w: string) => w.match(/[^\p{L}\p{N}]+$/u)?.[0] ?? "";
 const bare = (w: string) => w.replace(/[^\p{L}\p{N}]+$/u, "");
 
@@ -267,6 +272,9 @@ export function cleanWolfieSay(s: string, questionIndex = 0): string {
         const a = words.slice(i, i + n).map(plainWord).join(" ");
         const b = words.slice(i + n, i + 2 * n).map(plainWord).join(" ");
         if (!a || a !== b) continue;
+        // a word repeated across a sentence end is two sentences, not a stutter
+        if (endPunct(words[i + n - 1])) continue;
+        if (n === 1 && DOUBLED_ON_PURPOSE.has(a)) continue;
         // keep the first copy, with the punctuation that followed the second
         words[i + n - 1] = bare(words[i + n - 1]) + trailing(words[i + 2 * n - 1]);
         words.splice(i + n, n);
@@ -289,18 +297,26 @@ export function cleanWolfieSay(s: string, questionIndex = 0): string {
 
 const UNIT = /^(mg|μg|g|kg|mL|ml|L|l|km|m|cm|mm|nm|h|min|s|d|pH|ppm)(\/[A-Za-z]+)?[.,;:!?]?$/;
 
-/** Small Greek words as they look in Greeklish; scientific Latin names never contain them. */
+/**
+ * Small Greek words as they look in Greeklish; scientific Latin names never contain them. Words that are also
+ * ordinary English or French words («to», «i», «me», «de», «den», «ego»…) are left out.
+ */
 const GREEKLISH_WORDS = new Set(
-  ("kai ke einai ine eimai ime to ta tin ton tis tou twn ton ti i o oi ena enas mia na tha den de me se gia ap apo " +
-    "pou poy pos pws oti otan alla giati sto sti stin ston stis stous kala nai oxi ochi ego esy afto auto poli poly " +
-    "pio exei echei exoun mou sou mas sas").split(" "),
+  ("kai ke einai ine eimai ime ta tou twn ti oi ena enas mia na tha gia apo " +
+    "pou poy pws oti otan alla giati sto sti stin ston stis stous kala nai oxi ochi esy afto poli poly " +
+    "pio exei echei exoun mou sou sas ginetai").split(" "),
+);
+/** English and French function words: a line full of them is a quotation, not Greeklish («to» counts for neither). */
+const FOREIGN_WORDS = new Set(
+  ("the of and is are was were be by with from this that these which in on for an as it its or not into " +
+    "le la les des est et du une un je de en que qui").split(" "),
 );
 
 /**
  * True when a line is Greek written in Latin letters: after dropping formulas, symbols, units, digits, capitals
  * abbreviations and Latin terms in brackets, at least 40 % of the letters left (and at least 8) are Latin, and
- * at least one small Greek word («kai», «einai», «to»…) is among them, which keeps Latin names like
- * «Nitrosomonas» allowed.
+ * small Greek words («kai», «einai», «gia»…) are among them, more than English or French ones («the», «of»,
+ * «de»…). That keeps Latin names like «Nitrosomonas» and quoted English or French definitions allowed.
  */
 export function isGreeklish(s: string): boolean {
   const kept = s
@@ -311,7 +327,9 @@ export function isGreeklish(s: string): boolean {
   const latin = (kept.match(/[A-Za-z]/g) ?? []).length;
   const greek = (kept.match(/[\u0370-\u03FF\u1F00-\u1FFF]/g) ?? []).length;
   const words = kept.toLowerCase().split(/[^a-z]+/);
-  return latin >= 8 && latin / (latin + greek) >= 0.4 && words.some((w) => GREEKLISH_WORDS.has(w));
+  const greeklish = words.filter((w) => GREEKLISH_WORDS.has(w)).length;
+  const foreign = words.filter((w) => FOREIGN_WORDS.has(w)).length;
+  return latin >= 8 && latin / (latin + greek) >= 0.4 && greeklish > 0 && greeklish > foreign;
 }
 
 function rejectGreeklish(...lines: string[]) {

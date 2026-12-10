@@ -186,4 +186,48 @@ describe("tutorAi", () => {
     });
     expect((rep.board[0] as WriteAction).text).toBe("Τελική αναφορά κατανόησης");
   });
+
+  describe("a Greeklish answer is asked for again once", () => {
+    function replies(...rs: unknown[]) {
+      const reqs: Req[] = [];
+      const client: GeminiClient = {
+        requestCount: 0,
+        async generateJson<T>(req: Req) {
+          reqs.push(req);
+          return structuredClone(rs[Math.min(reqs.length - 1, rs.length - 1)]) as T;
+        },
+        async listModels() {
+          return [];
+        },
+      };
+      return { client, reqs };
+    }
+    const greeklish = { say: "I nitropoiisi einai i metatropi tis ammonias se nitrika.", actions: [] };
+    const q = {
+      question: "ti einai i nitropoiisi", plan, section: 0, recent: [], tutor: athena, knownIds: new Set<string>(), idPrefix: "q1",
+    };
+
+    it("answerQuestion retries and returns the Greek answer", async () => {
+      const { client, reqs } = replies(greeklish, answer);
+      const step = await createTutorAi(client).answerQuestion(q);
+      expect(reqs).toHaveLength(2);
+      expect(step.say).toBe((answer as { say: string }).say);
+    });
+
+    it("gives up with bad_output after the second Greeklish answer", async () => {
+      const { client, reqs } = replies(greeklish);
+      await expect(createTutorAi(client).explainItem({ ...q, itemText: "NH₄⁺", mode: "again" } as never)).rejects.toMatchObject({
+        code: "bad_output",
+      });
+      expect(reqs).toHaveLength(2);
+    });
+
+    it("Wolfie's feedback retries too", async () => {
+      const { client, reqs } = replies({ ...(wfb as object), step: greeklish }, wfb);
+      await createTutorAi(client).wolfieFeedback({
+        question: "Μπορείς να μου πεις τι είναι η νιτροποίηση;", answer: "ti einai", plan, knownIds: new Set(), idPrefix: "w1",
+      } as never);
+      expect(reqs).toHaveLength(2);
+    });
+  });
 });

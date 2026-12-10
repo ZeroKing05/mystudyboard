@@ -71,6 +71,19 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(bin);
 }
 
+/**
+ * Asks once more when the answer came back in Greeklish (the model sometimes mirrors a student who types in
+ * Greeklish). Lesson sections have their own retry in the engine, so this is for the other calls.
+ */
+async function againIfGreeklish<T>(ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (e) {
+    if (e instanceof GeminiError && e.code === "bad_output" && /Greeklish/.test(e.message)) return ask();
+    throw e;
+  }
+}
+
 /** A step is required; an unusable one becomes a bad_output error. */
 function requireStep(raw: unknown, idPrefix: string, knownIds: Set<string>): Step {
   const step = normalizeStep(raw, idPrefix, knownIds);
@@ -102,32 +115,38 @@ export function createTutorAi(client: GeminiClient): TutorAi {
       return normalizeSection(raw, `s${index}`);
     },
 
-    async answerQuestion(q) {
-      const raw = await client.generateJson<unknown>({
-        system: P.systemPrompt(q.tutor, ROLE_TEACH),
-        parts: [text(P.answerInstructions(q))],
-        schema: STEP_SCHEMA,
+    answerQuestion(q) {
+      return againIfGreeklish(async () => {
+        const raw = await client.generateJson<unknown>({
+          system: P.systemPrompt(q.tutor, ROLE_TEACH),
+          parts: [text(P.answerInstructions(q))],
+          schema: STEP_SCHEMA,
+        });
+        return requireStep(raw, q.idPrefix, q.knownIds);
       });
-      return requireStep(raw, q.idPrefix, q.knownIds);
     },
 
-    async explainItem(q) {
-      const raw = await client.generateJson<unknown>({
-        system: P.systemPrompt(q.tutor, ROLE_TEACH),
-        parts: [text(P.explainInstructions(q))],
-        schema: STEP_SCHEMA,
+    explainItem(q) {
+      return againIfGreeklish(async () => {
+        const raw = await client.generateJson<unknown>({
+          system: P.systemPrompt(q.tutor, ROLE_TEACH),
+          parts: [text(P.explainInstructions(q))],
+          schema: STEP_SCHEMA,
+        });
+        return requireStep(raw, q.idPrefix, q.knownIds);
       });
-      return requireStep(raw, q.idPrefix, q.knownIds);
     },
 
-    async gradeAnswer(q) {
-      const raw = await client.generateJson<{ correct?: unknown; step?: unknown }>({
-        system: P.systemPrompt(q.tutor, ROLE_TEACH),
-        parts: [text(P.gradeInstructions(q))],
-        schema: GRADE_SCHEMA,
-        temperature: 0.3,
+    gradeAnswer(q) {
+      return againIfGreeklish(async () => {
+        const raw = await client.generateJson<{ correct?: unknown; step?: unknown }>({
+          system: P.systemPrompt(q.tutor, ROLE_TEACH),
+          parts: [text(P.gradeInstructions(q))],
+          schema: GRADE_SCHEMA,
+          temperature: 0.3,
+        });
+        return { correct: raw?.correct === true, step: requireStep(raw?.step, q.idPrefix, q.knownIds) };
       });
-      return { correct: raw?.correct === true, step: requireStep(raw?.step, q.idPrefix, q.knownIds) };
     },
 
     async checkInk(q) {
@@ -158,32 +177,36 @@ export function createTutorAi(client: GeminiClient): TutorAi {
       return qs;
     },
 
-    async wolfieFeedback(q) {
-      const raw = await client.generateJson<{ praise?: unknown; missing?: unknown; step?: unknown }>({
-        system: P.systemPrompt(wolfie, ROLE_WOLFIE),
-        parts: [text(P.wolfieFeedbackInstructions(q))],
-        schema: WOLFIE_FB_SCHEMA,
-        temperature: 0.4,
+    wolfieFeedback(q) {
+      return againIfGreeklish(async () => {
+        const raw = await client.generateJson<{ praise?: unknown; missing?: unknown; step?: unknown }>({
+          system: P.systemPrompt(wolfie, ROLE_WOLFIE),
+          parts: [text(P.wolfieFeedbackInstructions(q))],
+          schema: WOLFIE_FB_SCHEMA,
+          temperature: 0.4,
+        });
+        const missing = (Array.isArray(raw?.missing) ? raw.missing : [])
+          .filter((x): x is string => typeof x === "string" && !!x.trim())
+          .map((x) => x.trim());
+        const step = requireStep(raw?.step, q.idPrefix, q.knownIds);
+        return {
+          praise: typeof raw?.praise === "string" ? cleanWolfieSay(raw.praise.trim()) : "",
+          missing,
+          step: { ...step, say: cleanWolfieSay(step.say) },
+        };
       });
-      const missing = (Array.isArray(raw?.missing) ? raw.missing : [])
-        .filter((x): x is string => typeof x === "string" && !!x.trim())
-        .map((x) => x.trim());
-      const step = requireStep(raw?.step, q.idPrefix, q.knownIds);
-      return {
-        praise: typeof raw?.praise === "string" ? cleanWolfieSay(raw.praise.trim()) : "",
-        missing,
-        step: { ...step, say: cleanWolfieSay(step.say) },
-      };
     },
 
-    async wolfieReport(q) {
-      const raw = await client.generateJson<unknown>({
-        system: P.systemPrompt(wolfie, ROLE_WOLFIE),
-        parts: [text(P.wolfieReportInstructions(q))],
-        schema: STEP_SCHEMA,
+    wolfieReport(q) {
+      return againIfGreeklish(async () => {
+        const raw = await client.generateJson<unknown>({
+          system: P.systemPrompt(wolfie, ROLE_WOLFIE),
+          parts: [text(P.wolfieReportInstructions(q))],
+          schema: STEP_SCHEMA,
+        });
+        const step = requireStep(raw, "report", new Set());
+        return { ...step, say: cleanWolfieSay(step.say) };
       });
-      const step = requireStep(raw, "report", new Set());
-      return { ...step, say: cleanWolfieSay(step.say) };
     },
   };
 }
