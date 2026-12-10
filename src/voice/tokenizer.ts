@@ -23,6 +23,8 @@ export interface TokenizerJson {
 
 export interface Tokenizer {
   encode(text: string): number[];
+  /** SentencePiece decode: pieces joined, ▁ read as a space, the dummy-prefix space dropped. */
+  decode(ids: number[]): string;
 }
 
 const f32 = Math.fround;
@@ -106,5 +108,32 @@ export function createTokenizer(json: TokenizerJson): Tokenizer {
     return out;
   }
 
-  return { encode };
+  const decoder = new TextDecoder();
+  const byteOf = new Map<number, number>();
+  for (const [b, id] of bytes) byteOf.set(id, b);
+
+  function decode(list: number[]): string {
+    let text = "";
+    let pending: number[] = [];
+    const flush = () => {
+      if (pending.length) text += decoder.decode(new Uint8Array(pending));
+      pending = [];
+    };
+    for (const id of list) {
+      const b = byteOf.get(id);
+      if (b !== undefined) {
+        pending.push(b);
+        continue;
+      }
+      flush();
+      const [piece, , type] = json.pieces[id] ?? ["", 0, 0];
+      if (id === json.unkId) text += " \u2047 ";
+      else if (type === NORMAL || type === USER_DEFINED) text += piece;
+    }
+    flush();
+    text = text.replaceAll(SPACE, " ");
+    return json.addDummyPrefix && text.startsWith(" ") ? text.slice(1) : text;
+  }
+
+  return { encode, decode };
 }
