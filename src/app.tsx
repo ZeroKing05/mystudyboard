@@ -22,7 +22,7 @@ export function App() {
     case "setup":
       return <SetupScreen onDone={home} onCancel={settings.getKey() ? home : undefined} />;
     case "lesson":
-      return <LessonScreen lessonId={screen.id} onHome={home} />;
+      return <LessonScreen lessonId={screen.id} onHome={home} onWolfie={(id) => setScreen({ name: "wolfie", id })} />;
     case "wolfie":
       return <LessonScreen lessonId={screen.id} onHome={home} />;
     default:
